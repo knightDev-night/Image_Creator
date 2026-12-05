@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import shutil
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from .config import get_settings
 
@@ -19,7 +19,10 @@ def safe_join(root: Path, *parts: str) -> Path:
     """Join parts under root and guarantee the result stays inside root."""
     root = root.resolve()
     for p in parts:
-        if not p or "\x00" in p or Path(p).is_absolute() or Path(p).drive:
+        # Reject the same inputs on every OS: a backslash or drive letter is a separator/absolute path on Windows
+        # but a plain character on Linux. Stored relative paths always use "/" and are split before they get here.
+        if (not p or "\x00" in p or "\\" in p or PurePosixPath(p).is_absolute()
+                or PureWindowsPath(p).is_absolute() or PureWindowsPath(p).drive):
             raise UnsafePathError("invalid path component")
     candidate = root.joinpath(*parts).resolve()
     if candidate != root and root not in candidate.parents:

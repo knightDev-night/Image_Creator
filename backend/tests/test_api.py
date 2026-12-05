@@ -162,7 +162,11 @@ def test_dataset_training_adapter_flow(client, auth, worker):
 
 def test_safe_join(tmp_path: Path):
     assert safe_join(tmp_path, "a", "b.png") == (tmp_path / "a" / "b.png").resolve()
-    for bad in ("../x", "..\\x", "/etc/passwd", "C:\\Windows", "a/../../x"):
+    # Windows-style inputs must be rejected on Linux too, where "\\" is not a separator.
+    bad_parts = (
+        "../x", "..\\x", "/etc/passwd", "C:\\Windows", "C:x", "a/../../x", "\\\\srv\\share", "a\\b", "", "a\x00",
+    )
+    for bad in bad_parts:
         with pytest.raises(UnsafePathError):
             safe_join(tmp_path, bad)
 
