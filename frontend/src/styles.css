@@ -36,8 +36,8 @@
     --border-strong: #c3c9d2;
     --text: #151922;
     --text-muted: #5b6473;
-    --accent: #0f9488;
-    --accent-strong: #0b766d;
+    --accent: #0b766d; /* 5.5:1 with white text (WCAG AA) */
+    --accent-strong: #095e57;
     --accent-contrast: #ffffff;
     --danger: #c62828;
     --danger-bg: #fdecec;
@@ -609,11 +609,15 @@ details.advanced[open] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  /* Users who ask for less motion get no transitions; the busy spinner keeps turning, slowly. */
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
   .spinner {
     animation-duration: 2s;
-  }
-  .progress-fill {
-    transition: none;
   }
 }
 .empty {

@@ -1,6 +1,6 @@
 """Command-line admin tool.
 
-  image-creator init-db
+  image-creator init-db          # create or migrate the database
   image-creator keys create --name my-script
   image-creator keys list
   image-creator keys revoke <key_id|prefix>
@@ -18,7 +18,7 @@ import sys
 from sqlalchemy import select
 
 from .config import get_settings
-from .db import get_sessionmaker, init_db
+from .db import current_revision, get_sessionmaker, init_db
 from .hardware import detect_hardware
 from .orm import ApiKey
 from .registry import MODELS, is_installed, model_dir, readiness
@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="image-creator", description="Image_Creator admin CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("init-db", help="Create database tables and data directories")
+    sub.add_parser("init-db", help="Create or upgrade the database schema (migrations) and data directories")
     sub.add_parser("hardware", help="Show detected GPU / ML dependencies")
 
     keys = sub.add_parser("keys", help="Manage Image_Creator API keys")
@@ -127,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "init-db":
         init_db()
         s = get_settings()
-        print(f"Database ready: {s.db_url}")
+        print(f"Database ready: {s.db_url} (schema revision {current_revision()})")
         print(f"Data directory: {s.data_dir}")
         return 0
     if args.cmd == "hardware":

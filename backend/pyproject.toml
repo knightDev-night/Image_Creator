@@ -11,6 +11,7 @@ dependencies = [
   "pydantic-settings>=2.6",
   "python-multipart>=0.0.18",
   "pillow>=11.0",
+  "alembic>=1.14",
 ]
 
 [project.optional-dependencies]
@@ -40,6 +41,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["image_creator*"]
+
+[tool.setuptools.package-data]
+"image_creator.migrations" = ["script.py.mako"]
 
 [tool.ruff]
 line-length = 120

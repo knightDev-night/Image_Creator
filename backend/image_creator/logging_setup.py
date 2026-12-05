@@ -49,3 +49,5 @@ def configure_logging(level: str = "INFO") -> None:
         lg = logging.getLogger(name)
         lg.handlers[:] = []
         lg.propagate = True
+    # Alembic is chatty at INFO on every start; init_db logs the one line that matters (a schema change).
+    logging.getLogger("alembic").setLevel(logging.WARNING)

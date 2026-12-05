@@ -119,10 +119,12 @@ export function TrainingPage() {
           <ProjectView
             key={selected.id}
             dataset={selected}
-            onChanged={() => void refresh()}
+            onChanged={() => void refresh().catch((e) => setError(errorMessage(e)))}
             onDeleted={() => {
               setSelectedId(null);
-              void refresh().then((items) => setSelectedId(items[0]?.id ?? null));
+              void refresh()
+                .then((items) => setSelectedId(items[0]?.id ?? null))
+                .catch((e) => setError(errorMessage(e)));
               announce("Project deleted.");
             }}
           />
@@ -358,7 +360,7 @@ function ProjectView({
       const updated = await api.updateCaption(dataset.id, img.id, caption);
       setImages((prev) => prev.map((i) => (i.id === img.id ? updated : i)));
       announce("Caption saved.");
-      void loadValidation();
+      void loadValidation().catch(() => undefined); // the panel keeps its last result
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -437,6 +439,8 @@ function ProjectView({
             multiple
             accept="image/png,image/jpeg,image/webp,.txt"
             className="sr-only"
+            aria-label="Images and caption files to upload"
+            tabIndex={-1} /* the "Choose files…" button opens it; avoid a second, invisible tab stop */
             onChange={(e) => void doUpload(Array.from(e.target.files ?? []))}
           />
           <Button variant="primary" busy={uploading} onClick={() => fileInput.current?.click()}>
@@ -783,10 +787,18 @@ function RunsList({ datasetId, version }: { datasetId: string; version: number }
   const { announce, refreshAdapters } = useApp();
   const [runs, setRuns] = useState<TrainingRun[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const prevStatus = useRef<Record<string, string>>({});
 
   const load = useCallback(async () => {
-    const page = await api.listTrainingRuns({ dataset_id: datasetId, limit: 20 });
+    let page;
+    try {
+      page = await api.listTrainingRuns({ dataset_id: datasetId, limit: 20 });
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e));
+      return;
+    }
     for (const r of page.items) {
       const before = prevStatus.current[r.id];
       if (before && before !== r.job.status && isTerminal(r.job.status)) {
@@ -811,10 +823,11 @@ function RunsList({ datasetId, version }: { datasetId: string; version: number }
       <h3 id="runs-head" className="h3">
         Training runs
       </h3>
+      {error && <Notice kind="error">Could not load training runs: {error}</Notice>}
       {loading ? (
         <Spinner />
       ) : runs.length === 0 ? (
-        <p className="muted small">No training runs for this project yet.</p>
+        !error && <p className="muted small">No training runs for this project yet.</p>
       ) : (
         <ul className="runs">
           {runs.map((r) => (
@@ -832,8 +845,17 @@ function RunItem({ run, onChanged }: { run: TrainingRun; onChanged: () => void }
   const logRef = useRef<HTMLPreElement>(null);
   const running = !isTerminal(run.job.status);
 
+  const [logError, setLogError] = useState<string | null>(null);
+
   const loadLogs = useCallback(async () => {
-    const res = await api.trainingLogs(run.id, 300);
+    let res;
+    try {
+      res = await api.trainingLogs(run.id, 300);
+      setLogError(null);
+    } catch (e) {
+      setLogError(errorMessage(e));
+      return;
+    }
     setLines(res.lines);
     requestAnimationFrame(() => {
       if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
@@ -915,6 +937,7 @@ function RunItem({ run, onChanged }: { run: TrainingRun; onChanged: () => void }
           </table>
         </details>
       )}
+      {showLogs && logError && <p className="small text-warn">Could not refresh the log: {logError}</p>}
       {showLogs && (
         <pre ref={logRef} className="logs" tabIndex={0} aria-label="Training log">
           {lines.length ? lines.join("\n") : "No log output yet."}

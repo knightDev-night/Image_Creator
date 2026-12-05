@@ -198,16 +198,48 @@ All settings are environment variables with the `IMAGE_CREATOR_` prefix, read fr
 - Only one training run can be queued or running at a time, because there is a single GPU.
 - Logs are structured JSON. They never contain prompts, uploaded image data or API keys.
 
+## Database migrations
+
+The schema is managed with Alembic, and the migrations ship inside the package (`backend/image_creator/migrations/`). The API, the worker and `image-creator init-db` each bring the database to the latest revision at startup, under a lock so two processes never migrate at once. A database created by an older version without migrations is adopted as revision `0001` with its data intact.
+
+To change a model, edit `orm.py`, then generate a migration and review it:
+
+```powershell
+cd backend
+.venv\Scripts\alembic revision --autogenerate -m "describe the change"
+```
+
+A test fails if the models and the migrations drift apart.
+
 ## Development checks
 
 ```powershell
 cd backend;  .venv\Scripts\python -m pytest -q;  .venv\Scripts\ruff check .
-cd frontend; npm run typecheck; npm run lint; npm run build
+cd frontend; npm run typecheck; npm run lint; npm test; npm run build
 ```
+
+GitHub Actions runs all of these on every push and pull request (`.github/workflows/ci.yml`), plus the end-to-end suite against a demo-mode backend.
+
+### End-to-end tests (Playwright)
+
+`frontend/e2e/` drives the built UI in a real browser. It covers the API key dialog, keyboard navigation, generation, the refusal of document prompts, a training project with attestations and uploads, training, adapter activation, and generation with the adapter. Every page and dialog is also scanned with axe for WCAG 2.2 AA problems, in both the light and the dark theme.
+
+```powershell
+# API (serving the built UI) and worker already running
+cd frontend; npm run build
+$env:E2E_API_KEY = "ic_..."          # image-creator keys create --name e2e
+$env:E2E_BROWSER_CHANNEL = "msedge"  # use the installed Edge, or run: npx playwright install chromium
+npx playwright test
+# On a GPU, against the real model:  $env:E2E_MODEL = "sd15"; $env:E2E_TRAIN_STEPS = "20"
+```
+
+The tests create real projects, images and adapters in whatever data directory the backend uses. Point them at a throwaway `IMAGE_CREATOR_DATA_DIR` unless you want to keep the results.
+
+`backend/scripts/smoke_real.py` covers the real-model pipeline: SD 1.5 generation, LoRA training, activation, and generation with the adapter. Results are in [docs/SMOKE_TEST.md](docs/SMOKE_TEST.md).
 
 ## Known limitations
 
-- The real diffusers inference and LoRA trainer paths are written against current `diffusers`/`peft` APIs, but they have not been run against downloaded weights in this repository's checks. The demo paths and the full API are covered by tests.
-- The built-in trainer supports SD 1.5-family models only (attention-layer LoRA on the UNet; no text-encoder training).
-- The database schema is created with `create_all`. Add Alembic before changing models in a deployed install.
+- The real SD 1.5 inference and LoRA training paths have been verified on one machine (RTX 3060 Laptop, 6 GB; see [docs/SMOKE_TEST.md](docs/SMOKE_TEST.md)), but not in CI, which has no GPU. CI covers the demo runtime, the full API and the UI.
+- The built-in trainer supports SD 1.5-family models only (attention-layer LoRA on the UNet; no text-encoder training). SDXL is inference-only and has not been tested on real weights here.
+- Accessibility is checked automatically (axe at WCAG 2.2 AA, in both themes) and with keyboard-only tests. No person has tested it with a screen reader.
 - The server binds to `127.0.0.1` by default. If you expose it on a network, put it behind TLS.

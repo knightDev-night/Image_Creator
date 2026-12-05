@@ -1,0 +1,137 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it } from "vitest";
+import App from "./App";
+import { fakeApi, type Handler } from "./test/fakeApi";
+import { demoModel, emptyPage, health, image, job } from "./test/fixtures";
+
+const base: Record<string, Handler> = {
+  "GET /health": () => health(),
+  "GET /models": () => [demoModel],
+  "GET /adapters": () => emptyPage,
+  "GET /jobs": () => emptyPage,
+  "GET /datasets": () => emptyPage,
+  "GET /training-runs": () => emptyPage,
+};
+
+function renderAt(path: string) {
+  window.history.pushState({}, "", path);
+  return render(<App />);
+}
+
+describe("API key dialog", () => {
+  it("opens without a key, rejects non-Image_Creator keys and stores a valid one", async () => {
+    const user = userEvent.setup();
+    const { calls } = fakeApi(base);
+    renderAt("/");
+    const dialog = await screen.findByRole("dialog", { name: /connect to your image_creator backend/i });
+    const input = within(dialog).getByLabelText("API key");
+
+    await user.type(input, "sk-not-ours");
+    await user.click(within(dialog).getByRole("button", { name: "Save key" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(/start with “ic_”/);
+    expect(localStorage.getItem("image_creator.api_key")).toBeNull();
+
+    await user.clear(input);
+    await user.type(input, "ic_valid_key");
+    await user.click(within(dialog).getByRole("button", { name: "Save key" }));
+    expect(localStorage.getItem("image_creator.api_key")).toBe("ic_valid_key");
+    await waitFor(() => expect(calls.some((c) => c.path === "/models" && c.auth === "Bearer ic_valid_key")).toBe(true));
+  });
+
+  it("reopens when the backend rejects the key", async () => {
+    localStorage.setItem("image_creator.api_key", "ic_revoked");
+    fakeApi({
+      ...base,
+      "GET /models": () => Response.json({ error: { code: "unauthorized", message: "Invalid key" } }, { status: 401 }),
+    });
+    renderAt("/");
+    expect(await screen.findByRole("dialog", { name: /connect/i })).toBeInTheDocument();
+  });
+});
+
+describe("Creating Image page", () => {
+  beforeEach(() => localStorage.setItem("image_creator.api_key", "ic_test"));
+
+  it("labels demo mode as simulated", async () => {
+    fakeApi(base);
+    renderAt("/");
+    expect(await screen.findByText("Demo mode")).toBeInTheDocument();
+    expect(screen.getByText(/simulated/i, { selector: "strong" })).toBeInTheDocument();
+  });
+
+  it("submits the prompt with Enter, then shows the finished image", async () => {
+    const user = userEvent.setup();
+    let polled = 0;
+    const { calls } = fakeApi({
+      ...base,
+      "POST /images": () => Response.json(job(), { status: 202 }),
+      "GET /jobs/job_1": () => (++polled > 1 ? job({ status: "completed", progress: 1 }) : job({ status: "running", progress: 0.5 })),
+      "GET /images": () => ({ ...emptyPage, items: [image()], total: 1 }),
+      "GET /images/img_1/file": () => new Response(new Blob(["png"], { type: "image/png" })),
+    });
+    renderAt("/");
+    const prompt = await screen.findByRole("textbox", { name: "Prompt" });
+    await user.type(prompt, "  a red kite  ");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled());
+    await user.type(prompt, "{Enter}");
+
+    const post = calls.find((c) => c.method === "POST" && c.path === "/images");
+    expect(post?.body).toMatchObject({ prompt: "a red kite", model_id: "demo", width: 512, height: 512, visible_label: true });
+    expect(await screen.findByRole("button", { name: "Open image, seed 42" }, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it("explains a blocked prompt returned by the policy", async () => {
+    const user = userEvent.setup();
+    fakeApi({
+      ...base,
+      "POST /images": () =>
+        Response.json(
+          { error: { code: "blocked_document", message: "Realistic identity documents are not supported." } },
+          { status: 422 },
+        ),
+    });
+    renderAt("/");
+    const prompt = await screen.findByRole("textbox", { name: "Prompt" });
+    await user.type(prompt, "a passport");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled());
+    await user.type(prompt, "{Enter}");
+    expect(await screen.findByText("Realistic identity documents are not supported.")).toBeInTheDocument();
+  });
+});
+
+describe("Training Model page", () => {
+  beforeEach(() => localStorage.setItem("image_creator.api_key", "ic_test"));
+
+  it("requires the rights attestation, and consent when a real person is shown", async () => {
+    const user = userEvent.setup();
+    const { calls } = fakeApi({
+      ...base,
+      "POST /datasets": ({ body }) =>
+        Response.json({ id: "ds_1", image_count: 0, ...(body as object) }, { status: 201 }),
+    });
+    renderAt("/train");
+    expect(await screen.findByRole("heading", { level: 1, name: "Training Model" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "+ New" }));
+    const dialog = await screen.findByRole("dialog", { name: "New training project" });
+    const create = within(dialog).getByRole("button", { name: /create/i });
+
+    await user.type(within(dialog).getByLabelText("Project name"), "My style");
+    expect(create).toBeDisabled();
+    await user.click(within(dialog).getByRole("checkbox", { name: /i own these images/i }));
+    expect(create).toBeEnabled();
+    await user.click(within(dialog).getByRole("checkbox", { name: /identifiable real person/i }));
+    expect(create).toBeDisabled();
+    await user.click(within(dialog).getByRole("checkbox", { name: /documented consent/i }));
+    expect(create).toBeEnabled();
+
+    await user.click(create);
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/datasets")).toBe(true));
+    expect(calls.find((c) => c.path === "/datasets" && c.method === "POST")?.body).toMatchObject({
+      name: "My style",
+      rights_confirmed: true,
+      contains_real_person: true,
+      consent_confirmed: true,
+    });
+  });
+});

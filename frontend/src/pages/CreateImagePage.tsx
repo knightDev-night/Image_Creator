@@ -336,7 +336,7 @@ export function CreateImagePage() {
             <>
               {jobs.length < total && (
                 <div className="center">
-                  <Button size="sm" onClick={() => void loadPage(jobs.length)}>
+                  <Button size="sm" onClick={() => void loadPage(jobs.length).catch((e) => setLoadError(errorMessage(e)))}>
                     Load older
                   </Button>
                 </div>
