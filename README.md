@@ -1,0 +1,213 @@
+# Image_Creator
+
+Local-first image generation and LoRA training. A React + TypeScript web app on top of a FastAPI REST API, with a separate Python worker that runs inference and training on your own GPU. Nothing is uploaded anywhere. There are no analytics and no cloud calls.
+
+```
+React UI ─┐                       ┌─ SQLite/PostgreSQL (jobs, images, datasets, runs, adapters, API key hashes)
+          ├─► FastAPI REST API ───┤
+Scripts / ┘   (/api/v1, Bearer)   └─ job queue (DB rows) ─► Python worker ─► diffusers + LoRA (local GPU)
+assistants                                                         └─► data/ (images, datasets, models)
+```
+
+- **Creating Image**: prompt composer, negative prompt, model and LoRA picker, aspect presets, image count, seed (fixed or random), advanced sampler settings, live progress, cancel, and a persistent gallery with metadata, download, delete and "reuse settings".
+- **Training Model**: training projects, image and caption upload, dataset validation, LoRA settings with safe defaults, start/cancel, live progress and logs, checkpoints, and adapter activation.
+- **REST API**: versioned, authenticated, documented with OpenAPI. Long work always runs as a job (HTTP 202 + polling).
+
+---
+
+## Quick start (demo mode, no GPU or model needed)
+
+Requirements: Python 3.11+, Node 20+.
+
+```powershell
+# Backend
+cd backend
+python -m venv .venv
+.venv\Scripts\pip install -e ".[dev]"
+.venv\Scripts\image-creator init-db
+.venv\Scripts\image-creator keys create --name browser     # copy the printed ic_... key
+
+# Terminal 1: API
+.venv\Scripts\python -m uvicorn image_creator.main:app --host 127.0.0.1 --port 8000
+
+# Terminal 2: worker (runs the jobs)
+.venv\Scripts\python -m image_creator.worker
+
+# Terminal 3: UI
+cd ..\frontend
+npm install
+npm run dev            # http://localhost:5173, then paste the key when asked
+```
+
+Or start all three at once with `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1`.
+
+On Linux/macOS use `.venv/bin/...` in place of `.venv\Scripts\...`.
+
+**Single-process hosting:** after `npm run build`, FastAPI serves `frontend/dist` itself at http://127.0.0.1:8000, so the Vite dev server is only needed during development.
+
+### Demo mode is simulated
+
+With `IMAGE_CREATOR_RUNTIME=demo` (the default), the worker draws procedural placeholder images and simulates training. This lets you exercise the whole app without a GPU. Demo output is **never presented as real inference**:
+
+- Every demo image has a "SIMULATED - DEMO MODE" stamp burned in. This stamp cannot be switched off.
+- `simulated: true` is set on jobs, images and adapters in the API.
+- The UI shows a demo-mode banner and "Simulated" badges.
+- Demo adapters contain only a JSON manifest, no weights.
+
+---
+
+## Real model setup
+
+Real generation and training use Hugging Face `diffusers` with PyTorch on the worker.
+
+### 1. Check your hardware first
+
+```powershell
+backend\.venv\Scripts\image-creator hardware
+backend\.venv\Scripts\image-creator models list
+```
+
+| Model | Download | Inference VRAM (est.) | LoRA training VRAM (est.) | Built-in trainer |
+|---|---|---|---|---|
+| `sd15`: Stable Diffusion 1.5 (fp16) | ~2.6 GB | ~4 GB | ~6 GB (512 px, batch 1, grad. checkpointing) | yes |
+| `sdxl`: SDXL 1.0 base (fp16) | ~7 GB | ~6 GB with CPU offload (slow), 10 GB+ without | ~12 GB+ | no |
+
+These numbers are conservative estimates, not guarantees. The API refuses work whose estimate exceeds the VRAM the worker reports (`insufficient_memory`), and it reports real out-of-memory errors cleanly.
+
+*On the development machine (RTX 3060 Laptop, 6 GB VRAM, 32 GB RAM), SD 1.5 inference fits comfortably. SD 1.5 LoRA training sits right at the estimate, so close other GPU apps and keep batch size 1, fp16 and gradient checkpointing on. SDXL generation works only via CPU offload, and SDXL training is not possible on this card.*
+
+### 2. Install the ML dependencies (about 3 GB, mostly PyTorch)
+
+Install the PyTorch build that matches your NVIDIA driver (see https://pytorch.org/get-started/locally/), for example:
+
+```powershell
+backend\.venv\Scripts\pip install torch --index-url https://download.pytorch.org/whl/cu128
+backend\.venv\Scripts\pip install -e "backend[ml]"
+```
+
+### 3. Download base weights (explicit, with a confirmation prompt)
+
+```powershell
+backend\.venv\Scripts\image-creator models download sd15
+```
+
+The command prints the size, free disk space and VRAM fit, then asks for confirmation. Read the model's license on Hugging Face before you accept. Weights go to `data/models/base/<id>/`, and the app only ever opens that directory read-only.
+
+### 4. Switch the runtime and restart the worker
+
+In `.env` (copy it from `.env.example`):
+
+```
+IMAGE_CREATOR_RUNTIME=diffusers
+```
+
+Health (`GET /api/v1/health`) and the sidebar now show the worker's device and per-model readiness.
+
+---
+
+## Storage layout
+
+```
+data/
+  image_creator.db            SQLite database (default)
+  outputs/images/             generated PNGs (with synthetic-image metadata)
+  datasets/<dataset_id>/      uploaded training images (re-encoded, EXIF stripped)
+  models/base/<model_id>/     base model weights: read-only, never written by training
+  models/checkpoints/<run_id>/step-NNNNNN/   intermediate LoRA checkpoints
+  models/adapters/<run_id>/   final LoRA adapters
+  logs/runs/<run_id>.log      training logs
+```
+
+Each training run writes to new, empty directories. The worker refuses to start if an output path already has files in it or overlaps the base-model directory.
+
+---
+
+## API keys
+
+Image_Creator has its **own** API keys. They are not OpenAI or Anthropic keys, and local generation never needs an OpenAI or Anthropic key.
+
+```powershell
+backend\.venv\Scripts\image-creator keys create --name my-script   # shows the key once
+backend\.venv\Scripts\image-creator keys list
+backend\.venv\Scripts\image-creator keys revoke key_abc123...       # or the displayed prefix
+```
+
+- The database stores only an HMAC-SHA256 hash of each key, optionally peppered with `IMAGE_CREATOR_API_KEY_PEPPER`.
+- Keys never appear in API responses or logs. The log formatter also redacts anything that looks like a bearer token.
+- Clients send `Authorization: Bearer <IMAGE_CREATOR_API_KEY>`.
+- The browser UI keeps its key in `localStorage` on your machine.
+
+---
+
+## Calling the API from other tools
+
+See [docs/API.md](docs/API.md) for the full guide with curl examples. In short:
+
+```bash
+export IMAGE_CREATOR_URL=http://127.0.0.1:8000
+export IMAGE_CREATOR_API_KEY=ic_...          # keep it in the environment, not in code
+
+curl -s -X POST "$IMAGE_CREATOR_URL/api/v1/images" \
+  -H "Authorization: Bearer $IMAGE_CREATOR_API_KEY" -H "Content-Type: application/json" \
+  -d '{"prompt":"a watercolor lighthouse at dawn","seed":42}'
+# -> 202 {"id":"job_...","status":"queued",...}; poll GET /api/v1/jobs/{id}
+```
+
+A ready-made client lives at [examples/generate.py](examples/generate.py) and uses only the Python standard library.
+
+- Interactive docs: http://127.0.0.1:8000/api/docs
+- OpenAPI schema: http://127.0.0.1:8000/api/v1/openapi.json (a copy is checked in at [docs/openapi.json](docs/openapi.json); regenerate it with `python backend/scripts/export_openapi.py`)
+
+This is plain HTTP, with no MCP server involved. Any script, automation tool or AI assistant that can make HTTP requests can use it.
+
+---
+
+## Content policy and guardrails
+
+The app is for lawful creative image generation and model customization. The backend enforces the following, and the UI states it:
+
+- **Training data:** creating a dataset requires confirming that you own the images or have permission to use them. If an identifiable real person is depicted, you must also confirm their consent.
+- **No impersonation:** prompts asking for deepfakes or impersonation are refused.
+- **No realistic records:** prompts for passports, ID cards, driver's licenses, bank statements, checks, banknotes, pay stubs and similar documents are refused (`blocked_document`).
+- **Fictional props only:** newspaper, letter, poster, certificate and other paper-prop prompts are allowed, but the output always gets a large visible "FICTIONAL PROP" stamp.
+- **Synthetic labeling:** every PNG carries `synthetic=true` / `ai_generated=true` metadata. A visible "AI-GENERATED" badge is on by default and can be switched off per request.
+
+These checks are keyword-based backstops. They reduce obvious misuse but **cannot make misuse impossible**, and they will sometimes produce false positives. You remain responsible for how you use the outputs.
+
+---
+
+## Configuration
+
+All settings are environment variables with the `IMAGE_CREATOR_` prefix, read from `.env` in the repo root or in `backend/`. See [.env.example](.env.example). Key settings:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `RUNTIME` | `demo` | `demo` or `diffusers` |
+| `DATABASE_URL` | SQLite in `data/` | any SQLAlchemy URL (PostgreSQL works) |
+| `DATA_DIR` | `./data` | root for all files |
+| `CORS_ORIGINS` | `http://localhost:5173,...` | browser origins allowed to call the API |
+| `REQUIRE_AUTH` | `true` | keep on |
+| `MAX_UPLOAD_MB` | `20` | per-file upload limit |
+| `MIN_FREE_DISK_GB` | `5` | training is refused below this |
+
+## Reliability notes
+
+- Jobs live in the database. Restarting the API loses nothing.
+- If the worker dies mid-job, the job is marked `failed` with `worker_interrupted`. The next worker start (or a periodic check) does this, and the job is not retried silently.
+- Cancellation: queued jobs cancel immediately. Running jobs stop at the next diffusion or training step. Checkpoints written before a cancel are kept.
+- Only one training run can be queued or running at a time, because there is a single GPU.
+- Logs are structured JSON. They never contain prompts, uploaded image data or API keys.
+
+## Development checks
+
+```powershell
+cd backend;  .venv\Scripts\python -m pytest -q;  .venv\Scripts\ruff check .
+cd frontend; npm run typecheck; npm run lint; npm run build
+```
+
+## Known limitations
+
+- The real diffusers inference and LoRA trainer paths are written against current `diffusers`/`peft` APIs, but they have not been run against downloaded weights in this repository's checks. The demo paths and the full API are covered by tests.
+- The built-in trainer supports SD 1.5-family models only (attention-layer LoRA on the UNet; no text-encoder training).
+- The database schema is created with `create_all`. Add Alembic before changing models in a deployed install.
+- The server binds to `127.0.0.1` by default. If you expose it on a network, put it behind TLS.
