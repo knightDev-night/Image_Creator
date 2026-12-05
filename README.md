@@ -91,7 +91,7 @@ backend\.venv\Scripts\pip install -e "backend[ml]"
 backend\.venv\Scripts\image-creator models download sd15
 ```
 
-The command prints the size, free disk space and VRAM fit, then asks for confirmation. Read the model's license on Hugging Face before you accept. Weights go to `data/models/base/<id>/`, and the app only ever opens that directory read-only.
+The command prints the size, free disk space and VRAM fit, then asks for confirmation. Read the model's license on Hugging Face before you accept. Weights go to `data/models/base/<id>/`, and the app only ever opens that directory read-only. See [docs/MODELS.md](docs/MODELS.md) for a summary of each base model's license, limitations and training data, and [docs/SMOKE_TEST.md](docs/SMOKE_TEST.md) for the end-to-end test on real weights.
 
 ### 4. Switch the runtime and restart the worker
 

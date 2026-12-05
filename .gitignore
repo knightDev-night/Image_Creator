@@ -24,3 +24,6 @@ frontend/dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local caches / temp (pip, Hugging Face, torch, CUDA)
+.tmp/

@@ -92,7 +92,8 @@ def _models(args: argparse.Namespace) -> int:
     except ImportError:
         print("huggingface_hub is not installed. Run: pip install -e \".[ml]\"", file=sys.stderr)
         return 4
-    patterns = ["*.json", "*.txt", "tokenizer/*", "scheduler/*"]
+    # README.md (model card) and LICENSE* are kept next to the weights so the license travels with them.
+    patterns = ["*.json", "*.txt", "tokenizer/*", "scheduler/*", "README.md", "LICENSE*", "*.md"]
     patterns += [f"*/*.{spec.hf_variant}.safetensors"] if spec.hf_variant else ["*/*.safetensors"]
     # Base weights go to data/models/base/<id>; training never writes here.
     snapshot_download(repo_id=spec.hf_repo, local_dir=str(target), allow_patterns=patterns)
