@@ -17,6 +17,7 @@ jobs:
     name: Backend (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         python: ["3.11", "3.13"]
     defaults:
@@ -33,7 +34,10 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check .
       - run: pytest -q
+      # Status phrases in the spec come from Python's http module and differ between versions
+      # (3.11: "Unprocessable Entity", 3.13: "Unprocessable Content"); the committed file is from 3.13.
       - name: OpenAPI document is up to date
+        if: matrix.python == '3.13'
         run: |
           python scripts/export_openapi.py
           git diff --exit-code -- ../docs/openapi.json
