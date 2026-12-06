@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Annotated
 
@@ -12,7 +13,7 @@ from sqlalchemy import func, select
 
 from ..config import get_settings
 from ..errors import APIError, not_found
-from ..orm import Dataset, DatasetImage, TrainingRun
+from ..orm import Adapter, Dataset, DatasetImage, Job, TrainingRun
 from ..policy import check_dataset_attestation
 from ..schemas import (
     CaptionUpdate,
@@ -35,7 +36,8 @@ from ..services.datasets import (
     validate_and_store_image,
     validate_dataset,
 )
-from ..storage import dataset_image_path, sanitize_filename
+from ..services.jobs import TERMINAL
+from ..storage import adapter_path, checkpoint_path, dataset_image_path, run_log_path, sanitize_filename
 from .deps import AuthDep, PageDep, SessionDep
 
 router = APIRouter(prefix="/datasets", tags=["datasets"], dependencies=[AuthDep])
@@ -85,14 +87,33 @@ def get_dataset(dataset_id: str, session: SessionDep) -> DatasetOut:
 
 
 @router.delete("/{dataset_id}", status_code=204, responses={409: {"model": ErrorResponse}},
-               summary="Delete a dataset and its files")
+               summary="Delete a training project: its images, training runs, checkpoints, logs and adapters",
+               description="Images already generated with its adapters are kept. Refused (409 `training_running`) "
+               "while one of its training runs is queued or running: cancel it first.")
 def delete_dataset(dataset_id: str, session: SessionDep) -> Response:
     ds = _get(session, dataset_id)
-    if session.scalar(select(func.count(TrainingRun.id)).where(TrainingRun.dataset_id == ds.id)):
-        raise APIError(409, "dataset_in_use", "Dataset has training runs; it is kept for provenance.")
-    delete_dataset_files(ds)
+    runs = session.scalars(select(TrainingRun).where(TrainingRun.dataset_id == ds.id)).all()
+    if any(run.job.status not in TERMINAL for run in runs):
+        raise APIError(409, "training_running", "A training run of this project is still running. Cancel it first.")
+    run_ids = [run.id for run in runs]
+    adapters = session.scalars(select(Adapter).where(Adapter.run_id.in_(run_ids))).all() if run_ids else []
+    folders = [checkpoint_path(run.id) for run in runs] + [adapter_path(a.rel_path) for a in adapters]
+    logs = [run_log_path(run.id) for run in runs]
+    for a in adapters:
+        session.delete(a)
+    for run in runs:
+        job = session.get(Job, run.job_id)
+        session.delete(run)  # its checkpoints go with it
+        if job is not None:
+            session.delete(job)
     session.delete(ds)
     session.commit()
+    # Files go only after the database change is committed.
+    delete_dataset_files(ds)
+    for folder in folders:
+        shutil.rmtree(folder, ignore_errors=True)
+    for log in logs:
+        log.unlink(missing_ok=True)
     return Response(status_code=204)
 
 

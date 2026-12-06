@@ -28,7 +28,7 @@ AUTH="Authorization: Bearer $IMAGE_CREATOR_API_KEY"
 |---|---|---|
 | 401 | `unauthorized` | missing, invalid or revoked key |
 | 404 | `not_found` | unknown id |
-| 409 | `adapter_inactive`, `training_busy`, `dataset_in_use`, `adapter_active` | state conflict |
+| 409 | `adapter_inactive`, `training_busy`, `training_running`, `adapter_active`, `job_active` | state conflict |
 | 410 | `file_missing`, `adapter_files_missing` | record exists but its file is gone |
 | 413 | `payload_too_large` | request body over the limit |
 | 422 | `invalid_request`, the `code` of a blocking rule in `policy.json` (shipped: `blocked_document`, `blocked_impersonation`), `rights_not_confirmed`, `consent_required`, `dataset_invalid`, `insufficient_memory`, `unknown_model`, `adapter_incompatible` | invalid input or refused by `policy.json` |
@@ -59,7 +59,7 @@ Failed jobs carry `error_code` and `error`, for example `insufficient_memory`, `
 | DELETE | `/jobs?kind=generate` | clear the generation history: every finished generation and its images; queued and running ones are kept |
 | POST | `/datasets` | create a training dataset (with the confirmations `policy.json` requires) |
 | GET | `/datasets` | list datasets |
-| GET/DELETE | `/datasets/{id}` | get / delete a dataset |
+| GET/DELETE | `/datasets/{id}` | get / delete a training project: deleting also removes its training runs, checkpoints, logs and the adapters trained from it (images already generated are kept) |
 | POST | `/datasets/{id}/images` | multipart upload of images (+ `.txt` captions) |
 | GET | `/datasets/{id}/images` | list dataset images |
 | PATCH/DELETE | `/datasets/{id}/images/{image_id}` | edit caption / remove image |

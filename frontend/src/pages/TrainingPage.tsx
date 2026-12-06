@@ -292,7 +292,7 @@ function ProjectView({
   onChanged: () => void;
   onDeleted: () => void;
 }) {
-  const { announce } = useApp();
+  const { announce, refreshAdapters } = useApp();
   const [images, setImages] = useState<DatasetImage[]>([]);
   const [loading, setLoading] = useState(true);
   const [validation, setValidation] = useState<DatasetValidation | null>(null);
@@ -377,9 +377,21 @@ function ProjectView({
   };
 
   const deleteProject = async () => {
-    if (!window.confirm(`Delete project “${dataset.name}” and all its uploaded images?`)) return;
+    let what = "all its uploaded images";
+    try {
+      const runs = (await api.listTrainingRuns({ dataset_id: dataset.id, limit: 100 })).items;
+      const made = runs.filter((r) => r.adapter_id).length;
+      if (runs.length)
+        what +=
+          `, its ${runs.length} training run${runs.length > 1 ? "s" : ""} with their checkpoints and logs` +
+          (made ? `, and the ${made} LoRA adapter${made > 1 ? "s" : ""} trained from it` : "");
+    } catch {
+      what += ", its training runs and the adapters trained from it";
+    }
+    if (!window.confirm(`Delete project “${dataset.name}”, ${what}? Images you already generated are kept.`)) return;
     try {
       await api.deleteDataset(dataset.id);
+      void refreshAdapters();
       onDeleted();
     } catch (err) {
       setError(errorMessage(err));

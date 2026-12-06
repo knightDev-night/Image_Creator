@@ -156,8 +156,35 @@ def test_dataset_training_adapter_flow(client, auth, worker):
     r = client.post("/api/v1/images", headers=auth, json={"prompt": "wtrclr cat", "adapter_id": adapter_id, "steps": 2})
     assert r.status_code == 202
     run_pending(worker)
-    assert client.get(f"/api/v1/jobs/{r.json()['id']}", headers=auth).json()["status"] == "completed"
-    assert client.delete(f"/api/v1/datasets/{ds['id']}", headers=auth).status_code == 409
+    made = client.get(f"/api/v1/jobs/{r.json()['id']}", headers=auth).json()
+    assert made["status"] == "completed"
+
+    # Deleting the project removes its training data too, but keeps images already made with its adapter.
+    from image_creator.config import get_settings
+    from image_creator.storage import run_log_path
+
+    s_ = get_settings()
+    run_files = [s_.checkpoints_dir / run["id"], s_.adapters_dir / run["id"], run_log_path(run["id"])]
+    assert all(f.exists() for f in run_files) and (s_.datasets_dir / ds["id"]).exists()
+    assert client.delete(f"/api/v1/datasets/{ds['id']}", headers=auth).status_code == 204
+    assert client.get(f"/api/v1/datasets/{ds['id']}", headers=auth).status_code == 404
+    assert client.get(f"/api/v1/training-runs/{run['id']}", headers=auth).status_code == 404
+    assert client.get(f"/api/v1/adapters/{adapter_id}", headers=auth).status_code == 404
+    assert client.get(f"/api/v1/jobs/{run['job']['id']}", headers=auth).status_code == 404
+    assert not any(f.exists() for f in run_files) and not (s_.datasets_dir / ds["id"]).exists()
+    assert client.get(f"/api/v1/images/{made['result']['image_ids'][0]}", headers=auth).status_code == 200
+
+
+def test_project_with_running_training_is_not_deleted(client, auth, worker):
+    ds = client.post("/api/v1/datasets", headers=auth, json={"name": "Busy", "rights_confirmed": True}).json()
+    files = [("files", (f"b{i}.png", _png((i * 30, 60, 90)), "image/png")) for i in range(5)]
+    client.post(f"/api/v1/datasets/{ds['id']}/images", headers=auth, files=files)
+    run = client.post("/api/v1/training-runs", headers=auth, json={
+        "dataset_id": ds["id"], "base_model_id": "demo", "adapter_name": "busy", "max_train_steps": 10}).json()
+    r = client.delete(f"/api/v1/datasets/{ds['id']}", headers=auth)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "training_running"
+    client.post(f"/api/v1/jobs/{run['job']['id']}/cancel", headers=auth)
+    assert client.delete(f"/api/v1/datasets/{ds['id']}", headers=auth).status_code == 204
 
 
 def test_safe_join(tmp_path: Path):

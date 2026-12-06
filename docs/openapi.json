@@ -847,7 +847,8 @@
         "tags": [
           "datasets"
         ],
-        "summary": "Delete a dataset and its files",
+        "summary": "Delete a training project: its images, training runs, checkpoints, logs and adapters",
+        "description": "Images already generated with its adapters are kept. Refused (409 `training_running`) while one of its training runs is queued or running: cancel it first.",
         "operationId": "delete_dataset_api_v1_datasets__dataset_id__delete",
         "security": [
           {
