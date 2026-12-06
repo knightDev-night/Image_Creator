@@ -36,6 +36,9 @@ class ModelSpec:
     vae_repo: tuple[str, str] | None = None
     # (repo, revision) to take the standard SD safety checker from, for repos that ship without one.
     safety_checker_from: tuple[str, str] | None = None
+    # Folders whose full-precision (F32) weights are rewritten as F16 after download. Generation runs in fp16
+    # anyway; this halves the RAM needed to load the model and its disk use.
+    half_precision: tuple[str, ...] = ()
 
 
 MODELS: dict[str, ModelSpec] = {
@@ -86,6 +89,7 @@ MODELS: dict[str, ModelSpec] = {
         hf_allow=("model_index.json", "README.md", "scheduler/*", "text_encoder/*", "tokenizer/*", "unet/*"),
         vae_repo=("stabilityai/sd-vae-ft-mse", "31f26fdeee1355a5c34592e401dd41e45d25a493"),
         safety_checker_from=("stable-diffusion-v1-5/stable-diffusion-v1-5", "451f4fe16113bff5a5d2269ed5ad43b0592e9a14"),
+        half_precision=("unet", "text_encoder"),
     ),
     "sdxl": ModelSpec(
         id="sdxl",

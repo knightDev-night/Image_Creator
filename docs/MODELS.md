@@ -75,7 +75,7 @@ The smoke-test dataset is named and described as **SYNTHETIC**, and the adapter 
 | License | [CreativeML OpenRAIL-M](https://huggingface.co/spaces/CompVis/stable-diffusion-license), the same use restrictions as `sd15` |
 | VAE | [`stabilityai/sd-vae-ft-mse`](https://huggingface.co/stabilityai/sd-vae-ft-mse), MIT license, pinned to `31f26fde`. The model is published without a VAE ("noVAE"), and its card recommends this one (the card links the `-original` checkpoint; this is the diffusers copy of the same weights). It is installed as the model's `vae/` folder, so generation and LoRA training both use it |
 | Safety checker | The repository ships **without** a safety checker. The installer adds the standard SD 1.5 safety checker (copied from `sd15` when that is installed, otherwise downloaded from the SD 1.5 repo, pinned), so the same `safety_filtered` protection applies |
-| Size on disk | ~4.3 GB (full-precision UNet and text encoder; loaded as fp16 on the GPU) |
+| Size on disk | ~4.3 GB to download, ~2.5 GB after install: the installer rewrites the full-precision UNet and text encoder as fp16, the precision generation runs in anyway, which also halves the RAM needed to load them |
 
 **Limitations.** Everything listed for `sd15` applies: it is the same base model with more training on top. The
 author does not publish the fine-tuning data, so its sources, licensing and consent status are unknown. Being

@@ -101,6 +101,12 @@ def _models(args: argparse.Namespace) -> int:
         print(f"Unknown or non-downloadable model: {args.model_id}", file=sys.stderr)
         return 2
     target = model_dir(spec.id)
+    if is_installed(spec.id):
+        from .model_install import install
+
+        install(spec)  # no network: only the local finishing steps, in case this version added some
+        print(f"{spec.name} is already installed in {target}. Nothing to download.")
+        return 0
     free = disk_free_gb()
     vram = hw.best_vram_gb
     print(f"Model:      {spec.name}  ({spec.hf_repo}, variant={spec.hf_variant})")

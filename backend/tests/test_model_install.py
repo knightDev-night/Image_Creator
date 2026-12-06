@@ -2,13 +2,14 @@
 
 import json
 import shutil
+import struct
 import sys
 import types
 from pathlib import Path
 
 import pytest
 
-from image_creator.model_install import SAFETY_FILES, enable_safety_checker, install
+from image_creator.model_install import SAFETY_FILES, enable_safety_checker, install, to_half_precision
 from image_creator.registry import MODELS, is_installed, model_dir
 
 NO_SAFETY_INDEX = {"_class_name": "StableDiffusionPipeline", "safety_checker": [None, None],
@@ -21,6 +22,27 @@ def _write(path: Path, data: bytes | str = b"x") -> None:
     path.write_bytes(data.encode() if isinstance(data, str) else data)
 
 
+def _safetensors(tensors: dict[str, tuple[str, list[int], bytes]], meta: dict | None = None) -> bytes:
+    """A .safetensors file built by hand: 8-byte header length, JSON header, then the raw tensor data."""
+    header: dict = {"__metadata__": meta} if meta else {}
+    data, offset = b"", 0
+    for name, (dtype, shape, raw) in tensors.items():
+        header[name] = {"dtype": dtype, "shape": shape, "data_offsets": [offset, offset + len(raw)]}
+        data, offset = data + raw, offset + len(raw)
+    h = json.dumps(header).encode()
+    h += b" " * (-len(h) % 8)
+    return struct.pack("<Q", len(h)) + h + data
+
+
+def _read_safetensors(path: Path) -> tuple[dict, bytes]:
+    raw = path.read_bytes()
+    (n,) = struct.unpack("<Q", raw[:8])
+    return json.loads(raw[8:8 + n]), raw[8 + n:]
+
+
+F32_UNET = _safetensors({"w": ("F32", [3], struct.pack("<3f", 1.0, -2.5, 0.125))})
+
+
 @pytest.fixture
 def fake_hub(monkeypatch):
     """Records snapshot_download calls and writes plausible files for each repo."""
@@ -31,7 +53,7 @@ def fake_hub(monkeypatch):
         root = Path(local_dir)
         if repo_id == MODELS["rv51"].hf_repo:
             _write(root / "model_index.json", json.dumps(NO_SAFETY_INDEX))
-            _write(root / "unet" / "diffusion_pytorch_model.safetensors")
+            _write(root / "unet" / "diffusion_pytorch_model.safetensors", F32_UNET)
             _write(root / "README.md", "license: creativeml-openrail-m")
         elif repo_id == MODELS["rv51"].vae_repo[0]:
             _write(root / "config.json", "{}")
@@ -74,7 +96,36 @@ def test_install_realistic_vision_with_vae_and_safety_checker(fake_hub):
     index = json.loads((root / "model_index.json").read_text(encoding="utf-8"))
     assert index["safety_checker"][0] == "stable_diffusion" and index["requires_safety_checker"] is True
     assert (root / "README.md").is_file()  # the license travels with the weights
+    header, _ = _read_safetensors(root / "unet" / "diffusion_pytorch_model.safetensors")
+    assert header["w"]["dtype"] == "F16"  # converted to half precision, last
     assert is_installed("rv51")
+
+    # Running it again downloads nothing: Hugging Face would replace the converted files.
+    calls = len(fake_hub)
+    install(spec)
+    assert len(fake_hub) == calls
+
+
+def test_half_precision_conversion_streams_and_keeps_values(tmp_path):
+    np = pytest.importorskip("numpy")
+    weights = np.arange(-6, 6, dtype="<f4") / 4
+    ids = struct.pack("<2q", 7, -1)
+    f = tmp_path / "model.safetensors"
+    f.write_bytes(_safetensors({"ids": ("I64", [2], ids), "w": ("F32", [3, 4], weights.tobytes())},
+                               meta={"format": "pt"}))
+
+    assert to_half_precision(f, chunk_bytes=8) is True  # small chunks: tensors span several reads
+    header, data = _read_safetensors(f)
+    assert header["__metadata__"] == {"format": "pt"}
+    assert header["ids"] == {"dtype": "I64", "shape": [2], "data_offsets": [0, 16]}  # original order kept
+    assert header["w"] == {"dtype": "F16", "shape": [3, 4], "data_offsets": [16, 40]}
+    assert data[0:16] == ids
+    assert (np.frombuffer(data[16:40], "<f2") == weights).all()
+    assert (8 + struct.unpack("<Q", f.read_bytes()[:8])[0]) % 8 == 0
+
+    before = f.read_bytes()
+    assert to_half_precision(f) is False and f.read_bytes() == before  # already fp16: untouched
+    assert not list(tmp_path.glob("*.tmp"))
 
 
 def test_safety_checker_is_copied_from_installed_sd15(fake_hub):

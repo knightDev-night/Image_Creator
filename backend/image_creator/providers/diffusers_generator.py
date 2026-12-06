@@ -18,6 +18,17 @@ SAMPLERS = {
     "ddim": "DDIMScheduler",
 }
 
+# The noise schedule the model was trained with. Only these settings carry over when the sampler changes:
+# solver-specific ones from a model's own scheduler (e.g. Realistic Vision ships DEIS with
+# algorithm_type="deis") are invalid for other samplers.
+SCHEDULE_KEYS = ("num_train_timesteps", "beta_start", "beta_end", "beta_schedule", "trained_betas",
+                 "prediction_type", "steps_offset", "set_alpha_to_one", "clip_sample", "timestep_spacing",
+                 "rescale_betas_zero_snr")
+
+
+def sampler_config(model_config: Any) -> dict[str, Any]:
+    return {k: model_config[k] for k in SCHEDULE_KEYS if k in model_config}
+
 
 def resolve_device(device: str) -> str:
     import torch
@@ -90,7 +101,7 @@ class DiffusersImageGenerator(ImageGenerator):
         import diffusers
 
         cls = getattr(diffusers, SAMPLERS.get(sampler, "EulerAncestralDiscreteScheduler"))
-        pipe.scheduler = cls.from_config(pipe.scheduler.config)
+        pipe.scheduler = cls.from_config(sampler_config(pipe.scheduler.config))
 
     def _set_lora(self, pipe: Any, req: GenerationRequest) -> None:
         wanted = str(req.adapter_path) if req.adapter_path else None
