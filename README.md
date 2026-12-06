@@ -141,7 +141,7 @@ Health (`GET /api/v1/health`) and the sidebar now show the worker's device and p
 ```
 data/
   image_creator.db            SQLite database (default)
-  outputs/images/             generated PNGs (with synthetic-image metadata)
+  outputs/images/             generated PNGs (with synthetic-image metadata unless policy.json turns it off)
   datasets/<dataset_id>/      uploaded training images (re-encoded, EXIF stripped)
   models/base/<model_id>/     base model weights: read-only, never written by training
   models/checkpoints/<run_id>/step-NNNNNN/   intermediate LoRA checkpoints
@@ -203,6 +203,7 @@ The program has no content rules of its own. Everything it enforces comes from *
 | `training` | `require_rights_confirmation`, `require_consent_for_real_person`: which confirmations a new training project needs. The UI shows only the required checkboxes | both `true` |
 | `images.safety_checker` | Runs the model's built-in NSFW safety checker on every real image. When `false`, the model loads without it, which also saves about 0.6 GB of GPU memory | `true` |
 | `images.visible_label_default` | Whether the visible "AI-GENERATED" label is ticked by default (each request can still choose) | `true` |
+| `images.metadata_label` | Writes `synthetic=true` / `ai_generated=true` and the generation details (model, seed, steps…) into each PNG. When `false`, images are saved as plain PNGs | `true` |
 | `summary` | The text shown under **Content policy** in the app | describes the defaults |
 
 - To remove a rule, delete it from the list. To switch a check off, set it to `false`.
@@ -210,8 +211,6 @@ The program has no content rules of its own. Everything it enforces comes from *
 - To keep your rules somewhere else, set `IMAGE_CREATOR_POLICY_FILE` in `.env`.
 - A file with a mistake (bad JSON, a broken pattern, a misspelled section) is reported as `policy_file_invalid` instead of being silently ignored.
 - Unzipping a newer release over your folder replaces `policy.json`, so keep a copy of your edits.
-
-Every PNG also carries `synthetic=true` / `ai_generated=true` metadata. This is a file label, not a rule, and it is always written.
 
 Prompt rules are keyword checks: they catch obvious requests but can be evaded by rewording, and they sometimes block harmless prompts. You remain responsible for how you use the outputs.
 

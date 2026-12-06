@@ -74,7 +74,8 @@
 
   "images": {
     "safety_checker": true,
-    "visible_label_default": true
+    "visible_label_default": true,
+    "metadata_label": true
   },
 
   "summary": {

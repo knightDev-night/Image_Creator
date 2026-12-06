@@ -60,6 +60,7 @@ class ImageRules(BaseModel):
 
     safety_checker: bool = False  # run the model's NSFW safety checker on every real image
     visible_label_default: bool = False  # default of the visible "AI-GENERATED" label option
+    metadata_label: bool = False  # write synthetic / ai_generated labels and generation details into each PNG
 
 
 class PolicySummary(BaseModel):

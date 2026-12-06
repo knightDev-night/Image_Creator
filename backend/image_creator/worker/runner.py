@@ -24,6 +24,7 @@ from ..hardware import detect_hardware
 from ..labeling import apply_labels, save_png_with_metadata
 from ..logging_setup import configure_logging
 from ..orm import Adapter, Checkpoint, Dataset, GeneratedImage, Job, TrainingRun, WorkerHeartbeat, new_id
+from ..policy import load_policy
 from ..providers import get_generator, get_trainer
 from ..providers.base import (
     GenerationRequest,
@@ -233,7 +234,7 @@ class Worker:
                     "steps": req.steps, "guidance_scale": req.guidance_scale, "sampler": req.sampler,
                     "width": req.width, "height": req.height, "adapter_id": p.get("adapter_id"),
                     "simulated": gen.simulated, "synthetic": True, "fictional_prop": p.get("prop_label", False),
-                })
+                }, write_metadata=load_policy().images.metadata_label)
                 s.add(GeneratedImage(
                     id=img_id, job_id=job_id, file_name=file_name, prompt=req.prompt,
                     negative_prompt=req.negative_prompt, model_id=spec.id, adapter_id=p.get("adapter_id"),

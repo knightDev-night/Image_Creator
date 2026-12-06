@@ -228,4 +228,5 @@ export interface Policy {
   require_consent_for_real_person: boolean;
   safety_checker: boolean;
   visible_label_default: boolean;
+  metadata_label: boolean;
 }

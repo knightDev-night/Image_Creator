@@ -3089,6 +3089,10 @@
           "visible_label_default": {
             "type": "boolean",
             "title": "Visible Label Default"
+          },
+          "metadata_label": {
+            "type": "boolean",
+            "title": "Metadata Label"
           }
         },
         "type": "object",
@@ -3099,7 +3103,8 @@
           "require_rights_confirmation",
           "require_consent_for_real_person",
           "safety_checker",
-          "visible_label_default"
+          "visible_label_default",
+          "metadata_label"
         ],
         "title": "PolicyOut",
         "description": "What the policy file (policy.json) currently enforces."

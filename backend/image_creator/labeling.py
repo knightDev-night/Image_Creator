@@ -66,12 +66,15 @@ def apply_labels(img: Image.Image, *, simulated: bool, visible_label: bool, stam
     return out.convert("RGB")
 
 
-def save_png_with_metadata(img: Image.Image, path: Path, meta: dict[str, Any]) -> None:
+def save_png_with_metadata(img: Image.Image, path: Path, meta: dict[str, Any], *, write_metadata: bool) -> None:
+    """Save as PNG. With write_metadata (policy file: images.metadata_label) the file carries the
+    synthetic / ai_generated labels and the generation details; without it, it is a plain PNG."""
     info = PngInfo()
-    info.add_text("Software", "Image_Creator")
-    info.add_text("synthetic", "true")
-    info.add_text("ai_generated", "true")
-    info.add_text("image_creator", json.dumps(meta, ensure_ascii=False))
+    if write_metadata:
+        info.add_text("Software", "Image_Creator")
+        info.add_text("synthetic", "true")
+        info.add_text("ai_generated", "true")
+        info.add_text("image_creator", json.dumps(meta, ensure_ascii=False))
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     img.save(tmp, format="PNG", pnginfo=info)

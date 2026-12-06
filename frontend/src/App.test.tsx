@@ -13,6 +13,7 @@ const policy = {
   require_consent_for_real_person: true,
   safety_checker: true,
   visible_label_default: true,
+  metadata_label: true,
 };
 
 const base: Record<string, Handler> = {

@@ -72,4 +72,5 @@ def policy() -> PolicyOut:
     return PolicyOut(usage=p.summary.usage, rules=p.summary.rules, limitations=p.summary.limitations,
                      require_rights_confirmation=p.training.require_rights_confirmation,
                      require_consent_for_real_person=p.training.require_consent_for_real_person,
-                     safety_checker=p.images.safety_checker, visible_label_default=p.images.visible_label_default)
+                     safety_checker=p.images.safety_checker, visible_label_default=p.images.visible_label_default,
+                     metadata_label=p.images.metadata_label)

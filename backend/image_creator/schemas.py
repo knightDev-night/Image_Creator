@@ -324,3 +324,4 @@ class PolicyOut(BaseModel):
     require_consent_for_real_person: bool
     safety_checker: bool
     visible_label_default: bool
+    metadata_label: bool

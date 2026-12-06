@@ -1,10 +1,12 @@
 """The rules live in the policy file only: none in the program, edits apply without a restart."""
 
+import io
 import json
 import os
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from image_creator import policy
 from image_creator.config import PROJECT_ROOT
@@ -39,7 +41,7 @@ def test_no_policy_file_means_no_rules(client, auth, policy_file):
     assert client.post("/api/v1/datasets", headers=auth, json={**DATASET, "rights_confirmed": False}).status_code == 201
     p = client.get("/api/v1/policy").json()
     assert p["rules"] == [] and not p["require_rights_confirmation"] and not p["safety_checker"]
-    assert not p["visible_label_default"]
+    assert not p["visible_label_default"] and not p["metadata_label"]
 
 
 def test_own_rules_apply_without_restart(client, auth, worker, policy_file):
@@ -75,6 +77,20 @@ def test_training_and_label_switches(client, auth, worker, policy_file):
     run_pending(worker)
     img_id = client.get(f"/api/v1/jobs/{job['id']}", headers=auth).json()["result"]["image_ids"][0]
     assert client.get(f"/api/v1/images/{img_id}", headers=auth).json()["visible_label"] is True
+
+
+def test_metadata_label_switch(client, auth, worker, policy_file):
+    def png_text() -> dict:
+        job = client.post("/api/v1/images", headers=auth, json={"prompt": "a lighthouse", "steps": 2}).json()
+        run_pending(worker)
+        img_id = client.get(f"/api/v1/jobs/{job['id']}", headers=auth).json()["result"]["image_ids"][0]
+        f = client.get(f"/api/v1/images/{img_id}/file", headers=auth)
+        return Image.open(io.BytesIO(f.content)).text
+
+    policy_file({"images": {"metadata_label": True}})
+    assert png_text()["ai_generated"] == "true"
+    policy_file({"images": {"metadata_label": False}})
+    assert png_text() == {}  # plain PNG: no labels, no generation details
 
 
 def test_invalid_policy_file_is_reported_not_ignored(client, auth, policy_file):

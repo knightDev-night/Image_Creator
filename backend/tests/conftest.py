@@ -22,7 +22,7 @@ _POLICY = {
          "message": "Output will carry a visible 'FICTIONAL PROP' stamp.", "patterns": [r"newspapers?"]},
     ],
     "training": {"require_rights_confirmation": True, "require_consent_for_real_person": True},
-    "images": {"safety_checker": True, "visible_label_default": True},
+    "images": {"safety_checker": True, "visible_label_default": True, "metadata_label": True},
     "summary": {"usage": "Test usage.", "rules": ["Test rule."], "limitations": "Test limitations."},
 }
 (_TMP / "policy.json").write_text(json.dumps(_POLICY), encoding="utf-8")
