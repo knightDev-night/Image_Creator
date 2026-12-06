@@ -48,6 +48,19 @@ export const apiKeyStore = {
   },
 };
 
+/**
+ * The one-click launcher opens the app as `/#key=ic_...`. The fragment never reaches the server; store the key
+ * and remove it from the address bar (and this history entry) straight away. Returns true if a key was taken.
+ */
+export function consumeKeyFromUrl(loc: Location = window.location, hist: History = window.history): boolean {
+  const match = /^#key=(ic_[A-Za-z0-9_-]{10,200})$/.exec(loc.hash);
+  const key = match?.[1];
+  if (!key) return false;
+  apiKeyStore.set(key);
+  hist.replaceState(hist.state, "", loc.pathname + loc.search);
+  return true;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   const key = apiKeyStore.get();

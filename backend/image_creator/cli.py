@@ -4,6 +4,7 @@
   image-creator keys create --name my-script
   image-creator keys list
   image-creator keys revoke <key_id|prefix>
+  image-creator keys local       # print the launcher's browser key (created on first use)
   image-creator hardware
   image-creator models list
   image-creator models download sd15 [--yes]
@@ -13,7 +14,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -22,12 +25,41 @@ from .db import current_revision, get_sessionmaker, init_db
 from .hardware import detect_hardware
 from .orm import ApiKey
 from .registry import MODELS, is_installed, model_dir, readiness
-from .security import create_api_key, revoke_api_key
+from .security import create_api_key, revoke_api_key, verify_api_key
 from .storage import disk_free_gb
+
+LAUNCHER_KEY_NAME = "launcher (this computer)"
+
+
+def local_key_file() -> Path:
+    return get_settings().data_dir / ".launcher_key"
+
+
+def ensure_local_key() -> str:
+    """Return the launcher's own key, creating (or replacing a revoked) one if needed.
+
+    The plaintext is kept in data/.launcher_key so the one-click launcher can sign the browser in on every
+    start. That file is as sensitive as the database next to it: anyone who can read data/ can use the app.
+    """
+    path = local_key_file()
+    with get_sessionmaker()() as s:
+        if path.is_file():
+            existing = path.read_text(encoding="utf-8").strip()
+            if verify_api_key(s, existing) is not None:
+                return existing
+        _, plaintext = create_api_key(s, LAUNCHER_KEY_NAME)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(plaintext, encoding="utf-8")
+    os.replace(tmp, path)
+    return plaintext
 
 
 def _keys(args: argparse.Namespace) -> int:
     init_db()
+    if args.keys_cmd == "local":
+        print(ensure_local_key())
+        return 0
     with get_sessionmaker()() as s:
         if args.keys_cmd == "create":
             key, plaintext = create_api_key(s, args.name)
@@ -113,6 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     kc = ksub.add_parser("create")
     kc.add_argument("--name", required=True)
     ksub.add_parser("list")
+    ksub.add_parser("local", help="Print the key the launcher uses to sign the browser in (created on first use)")
     kr = ksub.add_parser("revoke")
     kr.add_argument("key", help="Key id (key_...) or displayed prefix")
 

@@ -27,3 +27,6 @@ Thumbs.db
 
 # Local caches / temp (pip, Hugging Face, torch, CUDA)
 .tmp/
+
+# Release builds (scripts/make_release.py)
+release/

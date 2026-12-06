@@ -1,0 +1,60 @@
+name: Release
+
+# Push a version tag to publish a download:   git tag v0.2.0 && git push origin v0.2.0
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Backend tests
+        working-directory: backend
+        run: |
+          pip install -e ".[dev]"
+          pytest -q
+
+      - name: Build the web page
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Package
+        run: python scripts/make_release.py --version "${GITHUB_REF_NAME}"
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release/*.zip \
+            --title "Image Creator ${GITHUB_REF_NAME}" \
+            --notes-file - <<'EOF'
+          ## Download and start (Windows)
+
+          1. Download **Image_Creator-${{ github.ref_name }}-windows.zip** below and unzip it anywhere.
+          2. Double-click **Start Image Creator.bat**.
+          3. First start only: it sets itself up, checks your GPU and asks before downloading the AI
+             libraries (~3 GB) and the Stable Diffusion 1.5 model (~2.6 GB). Your browser then opens, already signed in.
+
+          Needs Windows 10/11 and Python 3.11-3.13 from python.org. Real generation and training need an NVIDIA GPU
+          with 6 GB+ of video memory; without one the app runs in demo mode with simulated images.
+          Model license and limitations: docs/MODELS.md.
+          EOF

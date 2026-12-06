@@ -15,9 +15,37 @@ assistants                                                         └─► dat
 
 ---
 
-## Quick start (demo mode, no GPU or model needed)
+## Download and start (Windows, one click)
 
-Requirements: Python 3.11+, Node 20+.
+1. Install **Python 3.13** from [python.org](https://www.python.org/downloads/windows/), ticking "Add python.exe to PATH". You only need to do this once.
+2. Download `Image_Creator-<version>-windows.zip` from the repository's **Releases** page and unzip it anywhere.
+3. Double-click **`Start Image Creator.bat`**.
+
+On the first start the launcher:
+- creates its own Python environment;
+- checks your GPU;
+- if your GPU can run real generation, asks once whether to download the AI libraries (about 3 GB) and the Stable Diffusion 1.5 model (about 2.6 GB), and shows the model license before the model download.
+
+On later starts, the launcher opens your browser already signed in within a few seconds.
+
+**Keep the launcher window open while you use the app.** Press Ctrl+C or close the window to stop it. Everything (downloads, caches, your images and trained adapters) stays inside the unzipped folder. Your data is in `data\`.
+
+| What you want | How |
+|---|---|
+| Switch between real generation and demo mode | Edit `IMAGE_CREATOR_RUNTIME` in `.env` (`diffusers` or `demo`), then restart |
+| Try it without downloads | Run `"Start Image Creator.bat" -Demo` from a terminal |
+| Use another port | Run `"Start Image Creator.bat" -Port 8010` |
+| Find out why something failed | See `data\logs\launcher-api.log` and `data\logs\launcher-worker.log` |
+
+The launcher signs the browser in with its own API key, stored in `data\.launcher_key`. Anyone who can read your `data\` folder can use the app (they could read your images there anyway). To invalidate the key, find the one named "launcher (this computer)" with `backend\.venv\Scripts\image-creator keys list`, then run `image-creator keys revoke <key_id>`. A new key is created on the next start.
+
+**Publishing a release (maintainers):** push a version tag, for example `git tag v0.2.0` then `git push origin v0.2.0`. The **Release** workflow runs the tests, builds the web page, packs the zip with `scripts/make_release.py` and attaches it to a GitHub release. The zip contains no model weights, `.env`, `data/` or caches.
+
+---
+
+## Quick start from source (developers; demo mode, no GPU or model needed)
+
+Requirements: Python 3.11+, Node 20+. (Developers can also just run `Start Image Creator.bat`: in a source checkout it builds the web page with npm on first start.)
 
 ```powershell
 # Backend
@@ -243,3 +271,4 @@ The tests create real projects, images and adapters in whatever data directory t
 - The built-in trainer supports SD 1.5-family models only (attention-layer LoRA on the UNet; no text-encoder training). SDXL is inference-only and has not been tested on real weights here.
 - Accessibility is checked automatically (axe at WCAG 2.2 AA, in both themes) and with keyboard-only tests. No person has tested it with a screen reader.
 - The server binds to `127.0.0.1` by default. If you expose it on a network, put it behind TLS.
+- The one-click launcher is Windows-only. It has been tested from a freshly unzipped release (demo mode) and in GPU mode on a machine that already had PyTorch and the model; its first-time PyTorch and model download step uses the same commands as the manual setup but has not been run end to end through the launcher. On Linux and macOS, follow the from-source steps. The launcher and the zip are not code-signed, so Windows SmartScreen may warn the first time you run the `.bat`.

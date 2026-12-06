@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fakeApi } from "../test/fakeApi";
-import { api, ApiError, apiKeyStore, errorMessage, isTerminal, onUnauthorized } from "./client";
+import { api, ApiError, apiKeyStore, consumeKeyFromUrl, errorMessage, isTerminal, onUnauthorized } from "./client";
 
 describe("api client", () => {
   it("sends the stored key as a Bearer token and JSON bodies with a content type", async () => {
@@ -95,4 +95,24 @@ describe("errorMessage", () => {
 it("isTerminal", () => {
   expect(["completed", "failed", "cancelled"].every(isTerminal)).toBe(true);
   expect(isTerminal("running")).toBe(false);
+});
+
+describe("consumeKeyFromUrl", () => {
+  it("stores a launcher key from the fragment and strips it from the address bar", () => {
+    apiKeyStore.set("");
+    window.history.replaceState(null, "", "/?tab=x#key=ic_abcdefghijklmnop");
+    expect(consumeKeyFromUrl()).toBe(true);
+    expect(apiKeyStore.get()).toBe("ic_abcdefghijklmnop");
+    expect(window.location.hash).toBe("");
+    expect(window.location.search).toBe("?tab=x");
+  });
+
+  it("ignores other fragments and malformed keys", () => {
+    apiKeyStore.set("ic_existing_key_123");
+    for (const hash of ["#main", "#key=notakey", "#key=ic_short", "#key=ic_abcdefghijklmnop&x=1"]) {
+      window.history.replaceState(null, "", "/" + hash);
+      expect(consumeKeyFromUrl()).toBe(false);
+    }
+    expect(apiKeyStore.get()).toBe("ic_existing_key_123");
+  });
 });
