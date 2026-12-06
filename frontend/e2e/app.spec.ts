@@ -195,3 +195,22 @@ test("Creating Image: generate with the trained adapter", async () => {
   const { body } = await generateFromPrompt(`e2e${RUN}, a lighthouse on a cliff at dawn`);
   expect(body).toMatchObject({ model_id: MODEL, adapter_id: value });
 });
+
+test("Creating Image: a long history scrolls while the prompt box stays in view", async () => {
+  // A short window and several finished jobs: the history must get its own scrollbar, and the prompt box
+  // (with its options) must stay on screen. This regressed once: the feed grew instead of scrolling.
+  await page.setViewportSize({ width: 1280, height: 520 });
+  const feed = page.getByRole("region", { name: "Generation history" });
+  const overflows = () => feed.evaluate((el) => el.scrollHeight > el.clientHeight + 10);
+  for (let i = 0; i < 4 && !(await overflows()); i++) await generateFromPrompt(`a small red kite, number ${i}`);
+  expect(await overflows(), "history should be taller than the window by now").toBe(true);
+
+  await feed.evaluate((el) => (el.scrollTop = 0));
+  await feed.hover();
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => feed.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toBeInViewport();
+  await expect(page.getByText("Negative prompt", { exact: false }).first()).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 720 });
+});

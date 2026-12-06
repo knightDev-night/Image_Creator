@@ -81,6 +81,17 @@ describe("Creating Image page", () => {
     expect(await screen.findByRole("button", { name: "Open image, seed 42" }, { timeout: 5000 })).toBeInTheDocument();
   });
 
+  it("defaults to the real model when one is ready, but keeps the user's own choice", async () => {
+    const user = userEvent.setup();
+    const sd15 = { ...demoModel, id: "sd15", name: "Stable Diffusion 1.5", family: "sd15", simulated: false };
+    fakeApi({ ...base, "GET /models": () => [demoModel, sd15] });
+    renderAt("/");
+    const select = await screen.findByRole("combobox", { name: "Model" });
+    await waitFor(() => expect(select).toHaveValue("sd15"));
+    await user.selectOptions(select, "demo");
+    expect(select).toHaveValue("demo");
+  });
+
   it("explains a blocked prompt returned by the policy", async () => {
     const user = userEvent.setup();
     fakeApi({

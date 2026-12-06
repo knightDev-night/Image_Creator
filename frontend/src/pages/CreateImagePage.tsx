@@ -102,6 +102,7 @@ export function CreateImagePage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const feedEnd = useRef<HTMLDivElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
+  const modelChosen = useRef(false); // true once the user picks a model (or reuses an image's settings)
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -112,14 +113,16 @@ export function CreateImagePage() {
   );
   const selectedAdapter = activeAdapters.find((a) => a.id === form.adapterId);
 
-  // Prefer a ready real model when one is available.
+  // Default to a ready real model; the demo renderer is only the fallback. Never override the user's own choice
+  // while it is still usable.
   useEffect(() => {
     if (!models.length) return;
     setForm((f) => {
       const cur = models.find((m) => m.id === f.modelId);
-      if (cur?.ready_for_inference) return f;
-      const ready = models.find((m) => m.ready_for_inference && !m.simulated) ?? models.find((m) => m.ready_for_inference);
-      return ready ? { ...f, modelId: ready.id } : f;
+      const real = models.find((m) => m.ready_for_inference && !m.simulated);
+      if (cur?.ready_for_inference && (modelChosen.current || !cur.simulated || !real)) return f;
+      const ready = real ?? models.find((m) => m.ready_for_inference);
+      return ready && ready.id !== f.modelId ? { ...f, modelId: ready.id } : f;
     });
   }, [models]);
 
@@ -261,6 +264,7 @@ export function CreateImagePage() {
   }, [model?.default_size]);
 
   const reuse = (img: GeneratedImage) => {
+    modelChosen.current = true;
     setForm((f) => ({
       ...f,
       prompt: img.prompt,
@@ -433,7 +437,13 @@ export function CreateImagePage() {
           }
           error={modelBlocked ? `Not ready: ${model?.readiness_code}` : null}
         >
-          <select value={form.modelId} onChange={(e) => set("modelId", e.target.value)}>
+          <select
+            value={form.modelId}
+            onChange={(e) => {
+              modelChosen.current = true;
+              set("modelId", e.target.value);
+            }}
+          >
             {models.length === 0 && <option value="demo">Demo renderer</option>}
             {models.map((m) => (
               <option key={m.id} value={m.id}>

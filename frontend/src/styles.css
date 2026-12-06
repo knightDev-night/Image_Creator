@@ -205,6 +205,7 @@ a {
   display: grid;
   grid-template-columns: 260px 1fr;
   height: 100%;
+  grid-template-rows: minmax(0, 1fr);
 }
 .sidebar {
   background: var(--bg-elev);
@@ -684,18 +685,22 @@ details.advanced[open] {
 .create-layout {
   display: grid;
   grid-template-columns: 1fr 320px;
+  /* minmax(0, 1fr): without it the row grows to fit every job card and nothing scrolls. */
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
 .workspace {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
   height: 100%;
   padding: 1.25rem 1.5rem 0;
   gap: 0.75rem;
 }
 .feed {
   flex: 1;
+  min-height: 0; /* a flex child won't shrink below its content (and so never scrolls) without this */
   overflow-y: auto;
   padding-right: 0.25rem;
 }
