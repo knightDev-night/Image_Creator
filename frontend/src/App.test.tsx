@@ -100,7 +100,8 @@ describe("Creating Image page", () => {
     const settings = await screen.findByRole("complementary", { name: "Generation settings" });
     await waitFor(() => expect(within(settings).getByLabelText("Model")).toHaveTextContent("Stable Diffusion 1.5"));
     expect(within(settings).queryByRole("combobox", { name: "Model" })).toBeNull();
-    expect(screen.queryByText(/Demo renderer/)).toBeNull();
+    // The prompt help line follows the model switch one render later.
+    await waitFor(() => expect(screen.queryByText(/Demo renderer/)).toBeNull());
     expect(screen.queryByText(/Stable Diffusion XL/)).toBeNull();
   });
 
