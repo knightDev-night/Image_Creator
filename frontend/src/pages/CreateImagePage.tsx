@@ -15,6 +15,7 @@ import {
   StatusBadge,
   formatTime,
 } from "../components/ui";
+import { usePolicy } from "../hooks/usePolicy";
 import { usePolling } from "../hooks/usePolling";
 import { usableModels } from "../models";
 
@@ -119,6 +120,13 @@ export function CreateImagePage() {
   useEffect(() => {
     if (choices.length && !choices.some((m) => m.id === form.modelId)) set("modelId", choices[0]!.id);
   }, [choices, form.modelId]);
+
+  // The visible label's default comes from the policy file; once the user sets it, theirs wins.
+  const policy = usePolicy();
+  const labelTouched = useRef(false);
+  useEffect(() => {
+    if (policy && !labelTouched.current) set("visibleLabel", policy.visible_label_default);
+  }, [policy]);
 
   // Drop an adapter selection that no longer applies.
   useEffect(() => {
@@ -580,7 +588,10 @@ export function CreateImagePage() {
             </select>
           </Field>
           <label className="check">
-            <input type="checkbox" checked={form.visibleLabel} onChange={(e) => set("visibleLabel", e.target.checked)} />
+            <input type="checkbox" checked={form.visibleLabel} onChange={(e) => {
+                labelTouched.current = true;
+                set("visibleLabel", e.target.checked);
+              }} />
             Visible “AI-GENERATED” label
           </label>
           <p className="small muted">

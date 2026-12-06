@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..orm import Dataset, DatasetImage
+from ..policy import load_policy
 from ..schemas import DatasetImageOut, DatasetOut, DatasetValidation, ValidationIssue
 from ..storage import dataset_dir, dataset_image_path, sanitize_filename
 
@@ -99,10 +100,11 @@ def validate_dataset(ds: Dataset, resolution: int = 512) -> DatasetValidation:
     if n < s.min_dataset_images:
         issues.append(ValidationIssue(level="error", code="too_few_images",
                                       message=f"At least {s.min_dataset_images} images are required (have {n})."))
-    if not ds.rights_confirmed:
+    training_rules = load_policy().training
+    if training_rules.require_rights_confirmation and not ds.rights_confirmed:
         issues.append(ValidationIssue(level="error", code="rights_not_confirmed",
                                       message="Image rights/permission has not been confirmed."))
-    if ds.contains_real_person and not ds.consent_confirmed:
+    if training_rules.require_consent_for_real_person and ds.contains_real_person and not ds.consent_confirmed:
         issues.append(ValidationIssue(level="error", code="consent_required",
                                       message="Consent of the depicted person has not been confirmed."))
     for img in ds.images:

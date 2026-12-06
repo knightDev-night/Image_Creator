@@ -2423,10 +2423,16 @@
             "default": "euler_a"
           },
           "visible_label": {
-            "type": "boolean",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Visible Label",
-            "description": "Stamp a visible 'AI-GENERATED' label on outputs.",
-            "default": true
+            "description": "Stamp a visible 'AI-GENERATED' label on outputs. Default: the policy file's images.visible_label_default."
           }
         },
         "type": "object",
@@ -3067,15 +3073,36 @@
           "limitations": {
             "type": "string",
             "title": "Limitations"
+          },
+          "require_rights_confirmation": {
+            "type": "boolean",
+            "title": "Require Rights Confirmation"
+          },
+          "require_consent_for_real_person": {
+            "type": "boolean",
+            "title": "Require Consent For Real Person"
+          },
+          "safety_checker": {
+            "type": "boolean",
+            "title": "Safety Checker"
+          },
+          "visible_label_default": {
+            "type": "boolean",
+            "title": "Visible Label Default"
           }
         },
         "type": "object",
         "required": [
           "usage",
           "rules",
-          "limitations"
+          "limitations",
+          "require_rights_confirmation",
+          "require_consent_for_real_person",
+          "safety_checker",
+          "visible_label_default"
         ],
-        "title": "PolicyOut"
+        "title": "PolicyOut",
+        "description": "What the policy file (policy.json) currently enforces."
       },
       "RejectedUpload": {
         "properties": {

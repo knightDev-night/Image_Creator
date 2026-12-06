@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -10,6 +11,22 @@ os.environ["IMAGE_CREATOR_RUNTIME"] = "demo"
 os.environ["IMAGE_CREATOR_REQUIRE_AUTH"] = "true"
 os.environ["IMAGE_CREATOR_DATABASE_URL"] = f"sqlite:///{(_TMP / 'test.db').as_posix()}"
 os.environ["IMAGE_CREATOR_MIN_FREE_DISK_GB"] = "0.1"
+# Tests bring their own rules, so editing the project's policy.json never changes what they check.
+_POLICY = {
+    "prompt_rules": [
+        {"name": "documents", "action": "block", "code": "blocked_document", "message": "No documents.",
+         "patterns": [r"passports?", r"bank\s*statements?"]},
+        {"name": "impersonation", "action": "block", "code": "blocked_impersonation", "message": "No deepfakes.",
+         "patterns": [r"deep\s*fake"]},
+        {"name": "paper props", "action": "stamp", "stamp_text": "FICTIONAL PROP",
+         "message": "Output will carry a visible 'FICTIONAL PROP' stamp.", "patterns": [r"newspapers?"]},
+    ],
+    "training": {"require_rights_confirmation": True, "require_consent_for_real_person": True},
+    "images": {"safety_checker": True, "visible_label_default": True},
+    "summary": {"usage": "Test usage.", "rules": ["Test rule."], "limitations": "Test limitations."},
+}
+(_TMP / "policy.json").write_text(json.dumps(_POLICY), encoding="utf-8")
+os.environ["IMAGE_CREATOR_POLICY_FILE"] = str(_TMP / "policy.json")
 
 from fastapi.testclient import TestClient  # noqa: E402
 

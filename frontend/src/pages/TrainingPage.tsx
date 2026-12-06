@@ -23,6 +23,7 @@ import {
   formatBytes,
   formatTime,
 } from "../components/ui";
+import { usePolicy } from "../hooks/usePolicy";
 import { usePolling } from "../hooks/usePolling";
 import { usableModels } from "../models";
 
@@ -190,8 +191,13 @@ function NewProjectDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Which confirmations are required comes from the server's policy file.
+  const policy = usePolicy(open);
+  const needRights = policy?.require_rights_confirmation ?? false;
+  const needConsent = policy?.require_consent_for_real_person ?? false;
   const triggerError = trigger && !/^[A-Za-z0-9_-]{1,60}$/.test(trigger) ? "Letters, numbers, _ and - only." : null;
-  const canSubmit = name.trim() && rights && (!realPerson || consent) && !triggerError;
+  const canSubmit =
+    policy !== null && name.trim() && (!needRights || rights) && (!needConsent || !realPerson || consent) && !triggerError;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -237,27 +243,30 @@ function NewProjectDialog({
         >
           <input value={trigger} onChange={(e) => setTrigger(e.target.value)} maxLength={60} spellCheck={false} />
         </Field>
-        <fieldset className="fieldset attest">
-          <legend>Rights &amp; consent</legend>
-          <label className="check">
-            <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} required />I own these
-            images or have permission to use them for training.
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={realPerson} onChange={(e) => setRealPerson(e.target.checked)} />
-            The images show an identifiable real person.
-          </label>
-          {realPerson && (
-            <label className="check">
-              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} required />I have
-              that person's documented consent to train a model on their likeness.
-            </label>
-          )}
-          <p className="small muted">
-            Impersonating real people without consent is not supported. These attestations are recorded with the
-            project.
-          </p>
-        </fieldset>
+        {(needRights || needConsent) && (
+          <fieldset className="fieldset attest">
+            <legend>Rights &amp; consent</legend>
+            {needRights && (
+              <label className="check">
+                <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} required />I own
+                these images or have permission to use them for training.
+              </label>
+            )}
+            {needConsent && (
+              <label className="check">
+                <input type="checkbox" checked={realPerson} onChange={(e) => setRealPerson(e.target.checked)} />
+                The images show an identifiable real person.
+              </label>
+            )}
+            {needConsent && realPerson && (
+              <label className="check">
+                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} required />I
+                have that person's documented consent to train a model on their likeness.
+              </label>
+            )}
+            <p className="small muted">These confirmations are recorded with the project.</p>
+          </fieldset>
+        )}
         {error && <Notice kind="error">{error}</Notice>}
         <div className="row-end">
           <Button variant="ghost" onClick={onClose}>

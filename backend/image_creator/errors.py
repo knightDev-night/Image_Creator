@@ -10,6 +10,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .policy import PolicyFileError
+
 log = logging.getLogger(__name__)
 
 
@@ -42,6 +44,10 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def _http(_: Request, exc: StarletteHTTPException) -> JSONResponse:
         return JSONResponse(_body(f"http_{exc.status_code}", str(exc.detail)), status_code=exc.status_code)
+
+    @app.exception_handler(PolicyFileError)
+    async def _policy_file(_: Request, exc: PolicyFileError) -> JSONResponse:
+        return JSONResponse(_body("policy_file_invalid", str(exc)), status_code=500)
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:

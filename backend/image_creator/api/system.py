@@ -7,7 +7,7 @@ from fastapi import APIRouter
 from .. import __version__
 from ..config import get_settings
 from ..hardware import HardwareInfo, detect_hardware, hardware_from_dict
-from ..policy import POLICY_SUMMARY
+from ..policy import load_policy
 from ..registry import MODELS, is_installed, readiness
 from ..schemas import HealthOut, ModelOut, ModelReadiness, PolicyOut
 from ..services.jobs import live_worker, queue_counts, worker_status
@@ -68,4 +68,8 @@ def list_models(session: SessionDep) -> list[ModelOut]:
 
 @router.get("/policy", response_model=PolicyOut, summary="Content and training policy (no auth)")
 def policy() -> PolicyOut:
-    return PolicyOut(**POLICY_SUMMARY)  # type: ignore[arg-type]
+    p = load_policy()
+    return PolicyOut(usage=p.summary.usage, rules=p.summary.rules, limitations=p.summary.limitations,
+                     require_rights_confirmation=p.training.require_rights_confirmation,
+                     require_consent_for_real_person=p.training.require_consent_for_real_person,
+                     safety_checker=p.images.safety_checker, visible_label_default=p.images.visible_label_default)

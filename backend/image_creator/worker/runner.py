@@ -227,7 +227,7 @@ class Worker:
                 img_id = new_id("img")
                 file_name = f"{img_id}.png"
                 labeled = apply_labels(out.image, simulated=gen.simulated, visible_label=p["visible_label"],
-                                       prop_label=p.get("prop_label", False))
+                                       stamp_text=p.get("stamp_text"))
                 save_png_with_metadata(labeled, image_path(file_name), {
                     "image_id": img_id, "job_id": job_id, "model_id": spec.id, "seed": out.seed,
                     "steps": req.steps, "guidance_scale": req.guidance_scale, "sampler": req.sampler,

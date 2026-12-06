@@ -5,6 +5,16 @@ import App from "./App";
 import { fakeApi, type Handler } from "./test/fakeApi";
 import { demoModel, emptyPage, health, image, job } from "./test/fixtures";
 
+const policy = {
+  usage: "",
+  rules: [],
+  limitations: "",
+  require_rights_confirmation: true,
+  require_consent_for_real_person: true,
+  safety_checker: true,
+  visible_label_default: true,
+};
+
 const base: Record<string, Handler> = {
   "GET /health": () => health(),
   "GET /models": () => [demoModel],
@@ -12,6 +22,7 @@ const base: Record<string, Handler> = {
   "GET /jobs": () => emptyPage,
   "GET /datasets": () => emptyPage,
   "GET /training-runs": () => emptyPage,
+  "GET /policy": () => policy,
 };
 
 function renderAt(path: string) {
@@ -145,5 +156,35 @@ describe("Training Model page", () => {
       contains_real_person: true,
       consent_confirmed: true,
     });
+  });
+
+  it("asks for no confirmations when the policy file requires none", async () => {
+    const user = userEvent.setup();
+    const { calls } = fakeApi({
+      ...base,
+      "GET /policy": () => ({ ...policy, require_rights_confirmation: false, require_consent_for_real_person: false }),
+      "POST /datasets": ({ body }) =>
+        Response.json({ id: "ds_1", image_count: 0, ...(body as object) }, { status: 201 }),
+    });
+    renderAt("/train");
+    await user.click(await screen.findByRole("button", { name: "+ New" }));
+    const dialog = await screen.findByRole("dialog", { name: "New training project" });
+    await user.type(within(dialog).getByLabelText("Project name"), "My style");
+    const create = within(dialog).getByRole("button", { name: /create/i });
+    await waitFor(() => expect(create).toBeEnabled());
+    expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
+    await user.click(create);
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/datasets")).toBe(true));
+  });
+});
+
+describe("Policy file defaults", () => {
+  beforeEach(() => localStorage.setItem("image_creator.api_key", "ic_test"));
+
+  it("takes the visible label default from the policy file", async () => {
+    fakeApi({ ...base, "GET /policy": () => ({ ...policy, visible_label_default: false }) });
+    renderAt("/");
+    const label = await screen.findByRole("checkbox", { name: /visible .AI-GENERATED. label/i });
+    await waitFor(() => expect(label).not.toBeChecked());
   });
 });

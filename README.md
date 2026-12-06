@@ -193,17 +193,27 @@ This is plain HTTP, with no MCP server involved. Any script, automation tool or 
 
 ---
 
-## Content policy and guardrails
+## Content rules (`policy.json`)
 
-The app is for lawful creative image generation and model customization. The backend enforces the following, and the UI states it:
+The program has no content rules of its own. Everything it enforces comes from **`policy.json`** in the project folder, which you can edit. Changes apply to the next request, with no restart. The file that ships with the app contains these defaults:
 
-- **Training data:** creating a dataset requires confirming that you own the images or have permission to use them. If an identifiable real person is depicted, you must also confirm their consent.
-- **No impersonation:** prompts asking for deepfakes or impersonation are refused.
-- **No realistic records:** prompts for passports, ID cards, driver's licenses, bank statements, checks, banknotes, pay stubs and similar documents are refused (`blocked_document`).
-- **Fictional props only:** newspaper, letter, poster, certificate and other paper-prop prompts are allowed, but the output always gets a large visible "FICTIONAL PROP" stamp.
-- **Synthetic labeling:** every PNG carries `synthetic=true` / `ai_generated=true` metadata. A visible "AI-GENERATED" badge is on by default and can be switched off per request.
+| Section | What it controls | Shipped default |
+|---|---|---|
+| `prompt_rules` | Lists of word patterns (regular expressions). `"action": "block"` refuses a matching prompt with your `message` and `code`. `"action": "stamp"` allows it and stamps `stamp_text` across the image | Blocks realistic IDs, passports, bank statements, checks, banknotes and official records, plus deepfake/impersonation wording. Stamps "FICTIONAL PROP" on newspaper, letter, poster and similar prompts |
+| `training` | `require_rights_confirmation`, `require_consent_for_real_person`: which confirmations a new training project needs. The UI shows only the required checkboxes | both `true` |
+| `images.safety_checker` | Runs the model's built-in NSFW safety checker on every real image. When `false`, the model loads without it, which also saves about 0.6 GB of GPU memory | `true` |
+| `images.visible_label_default` | Whether the visible "AI-GENERATED" label is ticked by default (each request can still choose) | `true` |
+| `summary` | The text shown under **Content policy** in the app | describes the defaults |
 
-These checks are keyword-based backstops. They reduce obvious misuse but **cannot make misuse impossible**, and they will sometimes produce false positives. You remain responsible for how you use the outputs.
+- To remove a rule, delete it from the list. To switch a check off, set it to `false`.
+- To run with no rules at all, delete the file or empty it.
+- To keep your rules somewhere else, set `IMAGE_CREATOR_POLICY_FILE` in `.env`.
+- A file with a mistake (bad JSON, a broken pattern, a misspelled section) is reported as `policy_file_invalid` instead of being silently ignored.
+- Unzipping a newer release over your folder replaces `policy.json`, so keep a copy of your edits.
+
+Every PNG also carries `synthetic=true` / `ai_generated=true` metadata. This is a file label, not a rule, and it is always written.
+
+Prompt rules are keyword checks: they catch obvious requests but can be evaded by rewording, and they sometimes block harmless prompts. You remain responsible for how you use the outputs.
 
 ---
 
@@ -220,6 +230,7 @@ All settings are environment variables with the `IMAGE_CREATOR_` prefix, read fr
 | `REQUIRE_AUTH` | `true` | keep on |
 | `MAX_UPLOAD_MB` | `20` | per-file upload limit |
 | `MIN_FREE_DISK_GB` | `5` | training is refused below this |
+| `POLICY_FILE` | `policy.json` | the content rules file (see above) |
 
 ## Reliability notes
 

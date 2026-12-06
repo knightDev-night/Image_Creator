@@ -53,16 +53,16 @@ def _diagonal_band(img: Image.Image, text: str) -> None:
     img.alpha_composite(overlay)
 
 
-def apply_labels(img: Image.Image, *, simulated: bool, visible_label: bool, prop_label: bool) -> Image.Image:
+def apply_labels(img: Image.Image, *, simulated: bool, visible_label: bool, stamp_text: str | None) -> Image.Image:
     out = img.convert("RGBA")
     if simulated:
         # Always on, not optional: demo output must never pass as real inference.
         _badge(out, "SIMULATED - DEMO MODE", "top-left", (180, 90, 0, 220))
     if visible_label:
         _badge(out, "AI-GENERATED", "bottom-right", (20, 20, 20, 190))
-    if prop_label:
-        _diagonal_band(out, "FICTIONAL PROP")
-        _badge(out, "FICTIONAL PROP - NOT A REAL DOCUMENT", "bottom-left", (200, 20, 20, 220))
+    if stamp_text:  # from a "stamp" rule in the policy file
+        _diagonal_band(out, stamp_text)
+        _badge(out, stamp_text, "bottom-left", (200, 20, 20, 220))
     return out.convert("RGB")
 
 

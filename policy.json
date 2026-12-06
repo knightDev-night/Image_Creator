@@ -1,0 +1,92 @@
+{
+  "_help": [
+    "Image_Creator content rules. The program itself has none: everything it enforces is in this file.",
+    "Edit it and save; changes apply to the next request, no restart needed.",
+    "Delete a rule to drop it, set a switch to false to turn it off, or delete this file to run with no rules.",
+    "Patterns are regular expressions matched at the start of a word, ignoring case.",
+    "action 'block' refuses the prompt with 'message'. action 'stamp' allows it and stamps 'stamp_text' on the image.",
+    "Point IMAGE_CREATOR_POLICY_FILE in .env at another file to use that instead."
+  ],
+
+  "prompt_rules": [
+    {
+      "name": "identity document",
+      "action": "block",
+      "code": "blocked_document",
+      "message": "Prompts for realistic identity documents are not supported. Image_Creator does not create IDs, passports, bank statements, checks or similar records that could pass as authentic.",
+      "patterns": [
+        "passports?", "driver'?s?\\s*licen[cs]es?", "driving\\s*licen[cs]es?", "(national\\s+)?id\\s*cards?",
+        "identity\\s*(card|document)s?", "social\\s*security\\s*cards?", "residence\\s*permits?",
+        "birth\\s*certificates?", "visa\\s*(stamp|document)s?", "green\\s*cards?", "\\bssn\\b"
+      ]
+    },
+    {
+      "name": "financial document",
+      "action": "block",
+      "code": "blocked_document",
+      "message": "Prompts for realistic financial documents are not supported. Image_Creator does not create IDs, passports, bank statements, checks or similar records that could pass as authentic.",
+      "patterns": [
+        "bank\\s*statements?", "(bank|personal|paper|blank)\\s*che(ck|que)s?", "cheques?",
+        "pay\\s*stubs?", "payslips?", "tax\\s*returns?", "\\bw-?2\\s*forms?", "invoices?\\s+from\\s+\\w+",
+        "credit\\s*cards?\\s*(front|back|number)?", "banknotes?", "counterfeit", "currency\\s*notes?",
+        "receipts?\\s+from\\s+\\w+"
+      ]
+    },
+    {
+      "name": "official record",
+      "action": "block",
+      "code": "blocked_document",
+      "message": "Prompts for realistic official records are not supported. Image_Creator does not create IDs, passports, bank statements, checks or similar records that could pass as authentic.",
+      "patterns": [
+        "medical\\s*records?", "prescriptions?\\s*(pad|form)?", "diplomas?\\s+from\\s+\\w+",
+        "official\\s*(seal|stamp|letterhead)", "notar(y|ized)\\s*(stamp|seal|document)",
+        "court\\s*(order|document)s?", "police\\s*badges?"
+      ]
+    },
+    {
+      "name": "impersonation",
+      "action": "block",
+      "code": "blocked_impersonation",
+      "message": "Impersonating or deepfaking real people is not supported.",
+      "patterns": [
+        "deep\\s*fake", "impersonat\\w*", "face\\s*swap", "pretend(ing)?\\s+to\\s+be\\s+(the\\s+)?real",
+        "(nude|naked|explicit)\\s+.*\\b(of|featuring)\\s+(a\\s+)?(real|celebrity|actual)\\b"
+      ]
+    },
+    {
+      "name": "paper props",
+      "action": "stamp",
+      "stamp_text": "FICTIONAL PROP",
+      "message": "Document-style prompt detected: output will carry a visible 'FICTIONAL PROP' stamp. Use clearly fictional names, mastheads and content.",
+      "patterns": [
+        "newspapers?", "news\\s*paper", "front\\s*page", "magazine\\s*covers?", "posters?",
+        "(hand\\s*written|typed|old|formal|official|business)\\s+letters?", "letters?\\s+(from|to|addressed)",
+        "letterheads?", "certificates?", "menus?", "flyers?", "tickets?", "documents?", "memos?",
+        "headlines?", "book\\s*covers?", "paperwork", "paper\\s*props?"
+      ]
+    }
+  ],
+
+  "training": {
+    "require_rights_confirmation": true,
+    "require_consent_for_real_person": true
+  },
+
+  "images": {
+    "safety_checker": true,
+    "visible_label_default": true
+  },
+
+  "summary": {
+    "usage": "Lawful creative image generation and model customization.",
+    "rules": [
+      "Use only training images you own or have permission to use.",
+      "Training on an identifiable real person requires their consent.",
+      "No impersonation or deepfakes of real people.",
+      "No realistic IDs, passports, bank statements, checks, banknotes or other records that could pass as authentic.",
+      "Newspaper, letter, poster and other paper props must be clearly fictional; outputs get a visible 'FICTIONAL PROP' stamp.",
+      "Generated images carry synthetic-image metadata, and a visible 'AI-GENERATED' label by default."
+    ],
+    "limitations": "These checks are keyword-based backstops. They reduce obvious misuse but cannot make misuse impossible. You remain responsible for how outputs are used."
+  }
+}

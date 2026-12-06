@@ -116,7 +116,9 @@ class ImageCreate(BaseModel):
     steps: int = Field(default=25, ge=1, le=150)
     guidance_scale: float = Field(default=7.0, ge=0.0, le=30.0)
     sampler: Sampler = "euler_a"
-    visible_label: bool = Field(default=True, description="Stamp a visible 'AI-GENERATED' label on outputs.")
+    visible_label: bool | None = Field(
+        default=None, description="Stamp a visible 'AI-GENERATED' label on outputs. Default: the policy file's "
+        "images.visible_label_default.")
 
     @field_validator("width", "height")
     @classmethod
@@ -313,6 +315,12 @@ class AdapterOut(ORMModel):
 
 
 class PolicyOut(BaseModel):
+    """What the policy file (policy.json) currently enforces."""
+
     usage: str
     rules: list[str]
     limitations: str
+    require_rights_confirmation: bool
+    require_consent_for_real_person: bool
+    safety_checker: bool
+    visible_label_default: bool

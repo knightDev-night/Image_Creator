@@ -219,8 +219,13 @@ export interface Adapter {
   created_at: string;
 }
 
+/** What the server's policy file (policy.json) currently enforces. */
 export interface Policy {
   usage: string;
   rules: string[];
   limitations: string;
+  require_rights_confirmation: boolean;
+  require_consent_for_real_person: boolean;
+  safety_checker: boolean;
+  visible_label_default: boolean;
 }

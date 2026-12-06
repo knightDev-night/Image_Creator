@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from ..policy import load_policy
 from ..registry import MODELS, model_dir
 from .base import GeneratedOutput, GenerationRequest, ImageGenerator, JobCancelled, ProviderError
 
@@ -46,10 +47,12 @@ class DiffusersImageGenerator(ImageGenerator):
         self._pipe: Any = None
         self._model_id: str | None = None
         self._lora_loaded: str | None = None
+        self._safety: bool | None = None
 
     # ------------------------------------------------------------------ loading
     def _load(self, model_id: str) -> Any:
-        if self._pipe is not None and self._model_id == model_id:
+        safety = load_policy().images.safety_checker  # from the policy file; changing it reloads the model
+        if self._pipe is not None and self._model_id == model_id and self._safety == safety:
             return self._pipe
         self.unload()
         import torch
@@ -61,6 +64,8 @@ class DiffusersImageGenerator(ImageGenerator):
         path = model_dir(model_id)
         log.info("loading base model", extra={"model_id": model_id, "device": device})
         kwargs: dict[str, Any] = {"torch_dtype": dtype, "local_files_only": True, "use_safetensors": True}
+        if spec.family == "sd15" and not safety:
+            kwargs.update(safety_checker=None, requires_safety_checker=False)
         if spec.hf_variant:  # downloaded files are fp16-variant; they upcast fine for CPU fp32
             kwargs["variant"] = spec.hf_variant
         try:
@@ -80,7 +85,7 @@ class DiffusersImageGenerator(ImageGenerator):
             pipe.enable_attention_slicing()
         if hasattr(pipe, "enable_vae_tiling"):
             pipe.enable_vae_tiling()
-        self._pipe, self._model_id = pipe, model_id
+        self._pipe, self._model_id, self._safety = pipe, model_id, safety
         return pipe
 
     def unload(self) -> None:

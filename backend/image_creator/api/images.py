@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 
 from ..errors import APIError, not_found
 from ..orm import Adapter, GeneratedImage
-from ..policy import check_prompt
+from ..policy import check_prompt, load_policy
 from ..registry import MODELS, readiness
 from ..schemas import ErrorResponse, ImageCreate, ImageOut, JobOut, Page
 from ..services.jobs import as_utc, create_job, job_out
@@ -66,8 +66,10 @@ def create_images(body: ImageCreate, session: SessionDep) -> JobOut:
 
     seed = body.seed if body.seed is not None else secrets.randbelow(2**32 - body.num_images)
     params = body.model_dump()
+    if body.visible_label is None:
+        params["visible_label"] = load_policy().images.visible_label_default
     params.update(seed=seed, seed_was_random=body.seed is None, adapter_rel_path=adapter_rel,
-                  prop_label=policy.force_prop_label, policy_notes=policy.notes)
+                  prop_label=policy.stamp_text is not None, stamp_text=policy.stamp_text, policy_notes=policy.notes)
     if spec.family == "demo":
         params["policy_notes"] = [*policy.notes, "Demo model: results are simulated, not real inference."]
     job = create_job(session, "generate", params, simulated=spec.family == "demo")

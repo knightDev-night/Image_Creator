@@ -54,12 +54,21 @@ class Settings(BaseSettings):
     max_generation_side: int = 2048
     min_free_disk_gb: float = 5.0
 
+    # --- Content rules ---
+    # JSON file with every rule the app enforces (prompt rules, training attestations, safety checker, labels).
+    # Relative paths are resolved from the project folder. A missing file means no rules.
+    policy_file: Path = Path("policy.json")
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, v: object) -> object:
         if isinstance(v, str) and not v.strip().startswith("["):
             return [o.strip() for o in v.split(",") if o.strip()]
         return v
+
+    @property
+    def policy_path(self) -> Path:
+        return self.policy_file if self.policy_file.is_absolute() else PROJECT_ROOT / self.policy_file
 
     @property
     def db_url(self) -> str:

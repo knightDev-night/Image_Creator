@@ -31,11 +31,12 @@ AUTH="Authorization: Bearer $IMAGE_CREATOR_API_KEY"
 | 409 | `adapter_inactive`, `training_busy`, `dataset_in_use`, `adapter_active` | state conflict |
 | 410 | `file_missing`, `adapter_files_missing` | record exists but its file is gone |
 | 413 | `payload_too_large` | request body over the limit |
-| 422 | `invalid_request`, `blocked_document`, `blocked_impersonation`, `rights_not_confirmed`, `consent_required`, `dataset_invalid`, `insufficient_memory`, `unknown_model`, `adapter_incompatible` | invalid input or policy refusal |
+| 422 | `invalid_request`, the `code` of a blocking rule in `policy.json` (shipped: `blocked_document`, `blocked_impersonation`), `rights_not_confirmed`, `consent_required`, `dataset_invalid`, `insufficient_memory`, `unknown_model`, `adapter_incompatible` | invalid input or refused by `policy.json` |
 | 503 | `model_missing`, `ml_deps_missing`, `runtime_demo` | model not installed / worker not configured for it |
+| 500 | `policy_file_invalid` | `policy.json` has a mistake; the message says where |
 | 507 | `insufficient_storage` | not enough free disk for training outputs |
 
-Failed jobs carry `error_code` and `error`, for example `insufficient_memory`, `worker_interrupted`, `safety_filtered` or `training_diverged`.
+Failed jobs carry `error_code` and `error`, for example `insufficient_memory`, `worker_interrupted`, `safety_filtered` (only when `policy.json` turns the safety checker on) or `training_diverged`.
 
 - **Simulated output:** `simulated: true` on a job, image or adapter means the demo runtime produced it, not real inference.
 
@@ -44,7 +45,7 @@ Failed jobs carry `error_code` and `error`, for example `insufficient_memory`, `
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | API, worker and per-model readiness, hardware, disk, queue (no auth) |
-| GET | `/policy` | content policy text (no auth) |
+| GET | `/policy` | what `policy.json` currently enforces, and its summary text (no auth) |
 | GET | `/models` | base models with install/readiness and VRAM estimates |
 | POST | `/images` | queue generation → job |
 | GET | `/images` | generated images, newest first (`?job_id=` filter) |
@@ -54,7 +55,7 @@ Failed jobs carry `error_code` and `error`, for example `insufficient_memory`, `
 | GET | `/jobs` | jobs (`?kind=generate\|train&status=`) |
 | GET | `/jobs/{id}` | job status, progress, result |
 | POST | `/jobs/{id}/cancel` | cancel a job |
-| POST | `/datasets` | create a training dataset (requires the rights attestation) |
+| POST | `/datasets` | create a training dataset (with the confirmations `policy.json` requires) |
 | GET | `/datasets` | list datasets |
 | GET/DELETE | `/datasets/{id}` | get / delete a dataset |
 | POST | `/datasets/{id}/images` | multipart upload of images (+ `.txt` captions) |

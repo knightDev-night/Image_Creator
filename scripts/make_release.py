@@ -23,13 +23,14 @@ INCLUDE_PREFIXES = (
     "scripts/start.ps1",
     "README.md",
     ".env.example",
+    "policy.json",
     "docs/",
     "examples/",
     "backend/pyproject.toml",
     "backend/alembic.ini",
     "backend/image_creator/",
 )
-REQUIRED = ("Start Image Creator.bat", "scripts/start.ps1", "backend/pyproject.toml", "frontend/dist/index.html")
+REQUIRED = ("Start Image Creator.bat", "scripts/start.ps1", "policy.json", "backend/pyproject.toml", "frontend/dist/index.html")
 # Windows tools expect CRLF in these; git may have checked them out with LF on Linux runners.
 CRLF_SUFFIXES = (".bat", ".cmd", ".ps1")
 
