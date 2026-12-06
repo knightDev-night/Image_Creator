@@ -176,3 +176,39 @@ def test_openapi(client):
     for path in ("/api/v1/images", "/api/v1/jobs/{job_id}", "/api/v1/training-runs",
                  "/api/v1/adapters/{adapter_id}/activate", "/api/v1/datasets"):
         assert path in spec["paths"]
+
+
+def test_delete_and_clear_generation_history(client, auth, worker):
+    from image_creator.storage import image_path
+
+    def generate(prompt: str) -> tuple[str, str]:
+        job = client.post("/api/v1/images", headers=auth, json={"prompt": prompt, "steps": 2}).json()
+        run_pending(worker)
+        img_id = client.get(f"/api/v1/jobs/{job['id']}", headers=auth).json()["result"]["image_ids"][0]
+        return job["id"], img_id
+
+    def file_of(img_id: str):
+        return image_path(f"{img_id}.png")
+
+    job_id, img_id = generate("a quiet harbor")
+    assert file_of(img_id).is_file()
+    assert client.delete(f"/api/v1/jobs/{job_id}", headers=auth).status_code == 204
+    assert client.get(f"/api/v1/jobs/{job_id}", headers=auth).status_code == 404
+    assert client.get(f"/api/v1/images/{img_id}", headers=auth).status_code == 404
+    assert not file_of(img_id).exists()
+    assert client.delete(f"/api/v1/jobs/{job_id}", headers=auth).status_code == 404
+
+    # A queued job is kept by "clear" and cannot be deleted on its own until it is cancelled.
+    queued = client.post("/api/v1/images", headers=auth, json={"prompt": "later", "steps": 2}).json()
+    r = client.delete(f"/api/v1/jobs/{queued['id']}", headers=auth)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "job_active"
+    done = [generate(f"scene {i}") for i in range(2)]
+    queued2 = client.post("/api/v1/images", headers=auth, json={"prompt": "still waiting", "steps": 2}).json()
+
+    r = client.delete("/api/v1/jobs?kind=generate", headers=auth)
+    assert r.status_code == 200 and r.json()["deleted_jobs"] >= 2 and r.json()["deleted_images"] >= 2
+    assert all(not file_of(img).exists() for _, img in done)
+    assert client.get(f"/api/v1/jobs/{queued2['id']}", headers=auth).json()["status"] == "queued"
+    assert client.delete("/api/v1/jobs", headers=auth).status_code == 422  # kind is required
+    for j in (queued, queued2):
+        client.post(f"/api/v1/jobs/{j['id']}/cancel", headers=auth)

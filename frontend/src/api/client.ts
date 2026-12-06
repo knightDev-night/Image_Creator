@@ -137,6 +137,11 @@ export const api = {
     request<Page<Job>>(`/jobs${qs(p)}`),
   getJob: (id: string) => request<Job>(`/jobs/${encodeURIComponent(id)}`),
   cancelJob: (id: string) => request<Job>(`/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  /** Delete a finished generation, with its images. */
+  deleteJob: (id: string) => request<void>(`/jobs/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** Delete every finished generation and its images; queued and running ones are kept. */
+  clearHistory: () =>
+    request<{ deleted_jobs: number; deleted_images: number }>("/jobs?kind=generate", { method: "DELETE" }),
 
   createDataset: (body: DatasetCreate) => request<Dataset>("/datasets", json(body)),
   listDatasets: (p: { limit?: number; offset?: number } = {}) => request<Page<Dataset>>(`/datasets${qs(p)}`),

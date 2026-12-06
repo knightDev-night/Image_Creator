@@ -84,6 +84,11 @@ class ModelOut(BaseModel):
 
 
 # ----------------------------------------------------------------------------- jobs
+class ClearedOut(BaseModel):
+    deleted_jobs: int
+    deleted_images: int
+
+
 class JobOut(ORMModel):
     id: str
     kind: Literal["generate", "train"]

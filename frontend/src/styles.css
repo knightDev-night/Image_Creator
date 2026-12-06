@@ -346,6 +346,11 @@ a {
   align-items: flex-start;
   gap: 1rem;
 }
+.head-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
 
 /* ------------------------------------------------------------------ controls */
 .btn {

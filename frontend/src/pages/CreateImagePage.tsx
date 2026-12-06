@@ -244,6 +244,38 @@ export function CreateImagePage() {
     }
   };
 
+  const forgetJobs = (ids: string[]) => {
+    const gone = new Set(ids);
+    setJobs((prev) => prev.filter((j) => !gone.has(j.id)));
+    setTotal((t) => Math.max(0, t - ids.length));
+    setImages((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => !gone.has(id))));
+    setSelected((img) => (img && gone.has(img.job_id) ? null : img));
+  };
+
+  const removeJob = async (job: Job) => {
+    if (!window.confirm("Delete this entry and its images permanently?")) return;
+    try {
+      await api.deleteJob(job.id);
+      forgetJobs([job.id]);
+      announce("Entry deleted.");
+    } catch (err) {
+      announce(errorMessage(err));
+    }
+  };
+
+  const clearHistory = async () => {
+    if (!window.confirm("Delete the whole history, with all its images, permanently? Running generations are kept."))
+      return;
+    try {
+      const res = await api.clearHistory();
+      forgetJobs(jobs.filter((j) => isTerminal(j.status)).map((j) => j.id));
+      await loadPage(0); // the server may hold older entries that were not loaded here
+      announce(`History cleared: ${res.deleted_jobs} entries and ${res.deleted_images} images deleted.`);
+    } catch (err) {
+      announce(errorMessage(err));
+    }
+  };
+
   const onPromptKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
@@ -310,9 +342,16 @@ export function CreateImagePage() {
             <h1>Creating Image</h1>
             <p className="muted">Describe an image. Results stay on this machine.</p>
           </div>
-          <Button className="settings-toggle" size="sm" aria-expanded={settingsOpen} aria-controls="gen-settings" onClick={() => setSettingsOpen((v) => !v)}>
-            ⚙ Settings
-          </Button>
+          <div className="head-actions">
+            {jobs.some((j) => isTerminal(j.status)) && (
+              <Button size="sm" variant="ghost" onClick={() => void clearHistory()}>
+                Clear history
+              </Button>
+            )}
+            <Button className="settings-toggle" size="sm" aria-expanded={settingsOpen} aria-controls="gen-settings" onClick={() => setSettingsOpen((v) => !v)}>
+              ⚙ Settings
+            </Button>
+          </div>
         </header>
 
         {health?.simulated && (
@@ -353,6 +392,7 @@ export function CreateImagePage() {
                     job={job}
                     images={images[job.id]}
                     onCancel={() => void cancel(job)}
+                    onDelete={() => void removeJob(job)}
                     onOpen={setSelected}
                   />
                 ))}
@@ -614,11 +654,13 @@ function JobCard({
   job,
   images,
   onCancel,
+  onDelete,
   onOpen,
 }: {
   job: Job;
   images: GeneratedImage[] | undefined;
   onCancel: () => void;
+  onDelete: () => void;
   onOpen: (img: GeneratedImage) => void;
 }) {
   const prompt = job.label ?? images?.[0]?.prompt;
@@ -629,9 +671,13 @@ function JobCard({
         <StatusBadge status={job.status} />
         {job.simulated && <SimBadge />}
         <span className="muted small">{formatTime(job.created_at)}</span>
-        {!isTerminal(job.status) && (
+        {!isTerminal(job.status) ? (
           <Button size="sm" variant="ghost" onClick={onCancel} disabled={job.cancel_requested}>
             {job.cancel_requested ? "Cancelling…" : "Cancel"}
+          </Button>
+        ) : (
+          <Button size="sm" variant="ghost" onClick={onDelete} aria-label={`Delete entry from ${formatTime(job.created_at)}`}>
+            Delete
           </Button>
         )}
       </div>

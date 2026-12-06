@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { fakeApi, type Handler } from "./test/fakeApi";
 import { demoModel, emptyPage, health, image, job } from "./test/fixtures";
@@ -188,5 +188,47 @@ describe("Policy file defaults", () => {
     renderAt("/");
     const label = await screen.findByRole("checkbox", { name: /visible .AI-GENERATED. label/i });
     await waitFor(() => expect(label).not.toBeChecked());
+  });
+});
+
+describe("Generation history", () => {
+  beforeEach(() => localStorage.setItem("image_creator.api_key", "ic_test"));
+
+  it("deletes one entry, and clears the finished ones while keeping a running job", async () => {
+    vi.stubGlobal("confirm", () => true);
+    const user = userEvent.setup();
+    const failed = job({ id: "job_a", status: "failed", label: "first try", error_code: "worker_interrupted" });
+    const cancelled = job({ id: "job_b", status: "cancelled", label: "second try" });
+    const running = job({ id: "job_c", status: "running", label: "still going" });
+    let history = [running, cancelled, failed]; // newest first, like the API
+    const { calls } = fakeApi({
+      ...base,
+      "GET /jobs": () => ({ items: history, total: history.length, limit: 50, offset: 0 }),
+      "GET /jobs/job_c": () => running,
+      "DELETE /jobs/job_a": () => {
+        history = history.filter((j) => j.id !== "job_a");
+        return new Response(null, { status: 204 });
+      },
+      "DELETE /jobs?kind=generate": () => {
+        history = history.filter((j) => j.id === "job_c");
+        return { deleted_jobs: 1, deleted_images: 0 };
+      },
+    });
+    renderAt("/");
+    const feed = await screen.findByRole("region", { name: "Generation history" });
+    expect(await within(feed).findByText("first try")).toBeInTheDocument();
+
+    const entry = within(feed).getByText("first try").closest("li")!;
+    await user.click(within(entry as HTMLElement).getByRole("button", { name: /delete entry/i }));
+    await waitFor(() => expect(within(feed).queryByText("first try")).toBeNull());
+    expect(calls.some((c) => c.method === "DELETE" && c.path === "/jobs/job_a")).toBe(true);
+    // A running job offers Cancel, not Delete.
+    const live = within(feed).getByText("still going").closest("li") as HTMLElement;
+    expect(within(live).queryByRole("button", { name: /delete entry/i })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Clear history" }));
+    await waitFor(() => expect(within(feed).queryByText("second try")).toBeNull());
+    expect(within(feed).getByText("still going")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear history" })).toBeNull();
   });
 });

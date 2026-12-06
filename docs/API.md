@@ -55,6 +55,8 @@ Failed jobs carry `error_code` and `error`, for example `insufficient_memory`, `
 | GET | `/jobs` | jobs (`?kind=generate\|train&status=`) |
 | GET | `/jobs/{id}` | job status, progress, result |
 | POST | `/jobs/{id}/cancel` | cancel a job |
+| DELETE | `/jobs/{id}` | delete a finished image generation with its images and files (409 `job_active` while it runs, `job_is_training` for training jobs) |
+| DELETE | `/jobs?kind=generate` | clear the generation history: every finished generation and its images; queued and running ones are kept |
 | POST | `/datasets` | create a training dataset (with the confirmations `policy.json` requires) |
 | GET | `/datasets` | list datasets |
 | GET/DELETE | `/datasets/{id}` | get / delete a dataset |
