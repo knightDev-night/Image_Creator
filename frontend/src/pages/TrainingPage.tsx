@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { api, errorMessage, isTerminal } from "../api/client";
 import type {
   Dataset,
@@ -24,6 +24,7 @@ import {
   formatTime,
 } from "../components/ui";
 import { usePolling } from "../hooks/usePolling";
+import { usableModels } from "../models";
 
 export function TrainingPage() {
   const { hasKey, announce } = useApp();
@@ -597,7 +598,7 @@ function TrainingForm({
   onStarted: () => void;
 }) {
   const { models, announce } = useApp();
-  const trainable = models.filter((m) => m.supports_training);
+  const trainable = useMemo(() => usableModels(models, "training"), [models]);
   const [baseModel, setBaseModel] = useState("");
   const [adapterName, setAdapterName] = useState(`${dataset.name} v1`);
   const [rank, setRank] = useState(DEFAULTS.rank);
@@ -614,10 +615,7 @@ function TrainingForm({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!baseModel && trainable.length) {
-      const pick = trainable.find((m) => m.ready_for_training && !m.simulated) ?? trainable.find((m) => m.ready_for_training);
-      setBaseModel((pick ?? trainable[0])!.id);
-    }
+    if (trainable.length && !trainable.some((m) => m.id === baseModel)) setBaseModel(trainable[0]!.id);
   }, [trainable, baseModel]);
 
   const model = models.find((m) => m.id === baseModel);
@@ -674,14 +672,18 @@ function TrainingForm({
           }
           error={model && !model.ready_for_training ? model.training_readiness_message ?? "Not ready for training" : null}
         >
-          <select value={baseModel} onChange={(e) => setBaseModel(e.target.value)}>
-            {trainable.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-                {m.ready_for_training ? "" : " — not ready"}
-              </option>
-            ))}
-          </select>
+          {trainable.length <= 1 ? (
+            <output className="field-static">{trainable[0]?.name ?? "Loading models…"}</output>
+          ) : (
+            <select value={baseModel} onChange={(e) => setBaseModel(e.target.value)}>
+              {trainable.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                  {m.ready_for_training ? "" : " — not ready"}
+                </option>
+              ))}
+            </select>
+          )}
         </Field>
         <Field label="Adapter name">
           <input value={adapterName} onChange={(e) => setAdapterName(e.target.value)} maxLength={100} required />

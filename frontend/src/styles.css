@@ -839,6 +839,12 @@ details.advanced[open] {
 .btn.settings-toggle {
   display: none;
 }
+/* A setting with only one possible value: shown as text, not as a one-option dropdown. */
+.field-static {
+  display: block;
+  padding: 0.45rem 0;
+  font-weight: 600;
+}
 .detail {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr);

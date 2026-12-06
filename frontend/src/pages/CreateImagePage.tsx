@@ -16,6 +16,7 @@ import {
   formatTime,
 } from "../components/ui";
 import { usePolling } from "../hooks/usePolling";
+import { usableModels } from "../models";
 
 const ASPECTS = [
   { id: "1:1", w: 1, h: 1 },
@@ -102,7 +103,6 @@ export function CreateImagePage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const feedEnd = useRef<HTMLDivElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
-  const modelChosen = useRef(false); // true once the user picks a model (or reuses an image's settings)
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -113,18 +113,12 @@ export function CreateImagePage() {
   );
   const selectedAdapter = activeAdapters.find((a) => a.id === form.adapterId);
 
-  // Default to a ready real model; the demo renderer is only the fallback. Never override the user's own choice
-  // while it is still usable.
+  // Offer only the models usable here (no demo renderer while a real model is ready); keep the user's choice
+  // while it is still on the list.
+  const choices = useMemo(() => usableModels(models, "inference"), [models]);
   useEffect(() => {
-    if (!models.length) return;
-    setForm((f) => {
-      const cur = models.find((m) => m.id === f.modelId);
-      const real = models.find((m) => m.ready_for_inference && !m.simulated);
-      if (cur?.ready_for_inference && (modelChosen.current || !cur.simulated || !real)) return f;
-      const ready = real ?? models.find((m) => m.ready_for_inference);
-      return ready && ready.id !== f.modelId ? { ...f, modelId: ready.id } : f;
-    });
-  }, [models]);
+    if (choices.length && !choices.some((m) => m.id === form.modelId)) set("modelId", choices[0]!.id);
+  }, [choices, form.modelId]);
 
   // Drop an adapter selection that no longer applies.
   useEffect(() => {
@@ -264,7 +258,6 @@ export function CreateImagePage() {
   }, [model?.default_size]);
 
   const reuse = (img: GeneratedImage) => {
-    modelChosen.current = true;
     setForm((f) => ({
       ...f,
       prompt: img.prompt,
@@ -437,21 +430,18 @@ export function CreateImagePage() {
           }
           error={modelBlocked ? `Not ready: ${model?.readiness_code}` : null}
         >
-          <select
-            value={form.modelId}
-            onChange={(e) => {
-              modelChosen.current = true;
-              set("modelId", e.target.value);
-            }}
-          >
-            {models.length === 0 && <option value="demo">Demo renderer</option>}
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-                {m.ready_for_inference ? "" : " — not ready"}
-              </option>
-            ))}
-          </select>
+          {choices.length <= 1 ? (
+            <output className="field-static">{choices[0]?.name ?? "Loading models…"}</output>
+          ) : (
+            <select value={form.modelId} onChange={(e) => set("modelId", e.target.value)}>
+              {choices.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                  {m.ready_for_inference ? "" : " — not ready"}
+                </option>
+              ))}
+            </select>
+          )}
         </Field>
 
         <Field

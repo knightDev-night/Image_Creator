@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const KEY = process.env.E2E_API_KEY ?? "";
 const MODEL = process.env.E2E_MODEL ?? "demo";
@@ -62,6 +62,13 @@ async function syntheticPngs(count: number) {
   return data.map((b64, i) => ({ name: `synthetic_${i}.png`, mimeType: "image/png", buffer: Buffer.from(b64, "base64") }));
 }
 
+/** Only usable models are offered; with a single one the field is plain text, not a dropdown. */
+async function chooseModel(field: Locator) {
+  await expect(field).not.toHaveText(/Loading models/);
+  if ((await field.evaluate((el) => el.tagName)) === "SELECT") await field.selectOption(MODEL);
+  else await expect(field).toHaveText(MODEL === "demo" ? /Demo renderer/ : /Stable Diffusion/);
+}
+
 /** Submits the prompt and waits for that job's own card to show a finished image. Returns the request body. */
 async function historyLoaded() {
   await expect(page.getByRole("region", { name: "Generation history" })).toHaveAttribute("aria-busy", "false");
@@ -118,7 +125,7 @@ test("keyboard: skip link first, dialogs close with Escape and return focus", as
 
 test("Creating Image: generate from the prompt box and inspect the result", async () => {
   await page.goto("/");
-  await page.getByLabel("Model", { exact: true }).selectOption(MODEL);
+  await chooseModel(page.getByLabel("Model", { exact: true }));
   const { body, thumb } = await generateFromPrompt("a lighthouse on a cliff at dawn, watercolor");
   expect(body).toMatchObject({ model_id: MODEL, prompt: "a lighthouse on a cliff at dawn, watercolor" });
   await axe("Creating Image");
@@ -174,7 +181,7 @@ test("Training Model: project with attestations, upload, validate", async () => 
 
 test("Training Model: train, then activate the adapter", async () => {
   const main = page.getByRole("region", { name: "Selected project" });
-  await main.getByLabel("Base model").selectOption(MODEL);
+  await chooseModel(main.getByLabel("Base model"));
   await main.getByLabel("Adapter name").fill(ADAPTER);
   await main.getByLabel("Training steps").fill(STEPS);
   await main.getByRole("button", { name: "Start training" }).click();
@@ -188,7 +195,7 @@ test("Training Model: train, then activate the adapter", async () => {
 
 test("Creating Image: generate with the trained adapter", async () => {
   await page.getByRole("link", { name: /Creating Image/ }).click();
-  await page.getByLabel("Model", { exact: true }).selectOption(MODEL);
+  await chooseModel(page.getByLabel("Model", { exact: true }));
   const adapterSelect = page.getByLabel("LoRA adapter");
   const value = await adapterSelect.locator("option", { hasText: ADAPTER }).getAttribute("value");
   await adapterSelect.selectOption(value!);

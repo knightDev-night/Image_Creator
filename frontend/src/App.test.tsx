@@ -81,15 +81,16 @@ describe("Creating Image page", () => {
     expect(await screen.findByRole("button", { name: "Open image, seed 42" }, { timeout: 5000 })).toBeInTheDocument();
   });
 
-  it("defaults to the real model when one is ready, but keeps the user's own choice", async () => {
-    const user = userEvent.setup();
+  it("offers only the usable models: no demo renderer or undownloaded model next to a ready real one", async () => {
     const sd15 = { ...demoModel, id: "sd15", name: "Stable Diffusion 1.5", family: "sd15", simulated: false };
-    fakeApi({ ...base, "GET /models": () => [demoModel, sd15] });
+    const sdxl = { ...sd15, id: "sdxl", name: "Stable Diffusion XL", ready_for_inference: false, ready_for_training: false };
+    fakeApi({ ...base, "GET /models": () => [demoModel, sd15, sdxl] });
     renderAt("/");
-    const select = await screen.findByRole("combobox", { name: "Model" });
-    await waitFor(() => expect(select).toHaveValue("sd15"));
-    await user.selectOptions(select, "demo");
-    expect(select).toHaveValue("demo");
+    const settings = await screen.findByRole("complementary", { name: "Generation settings" });
+    await waitFor(() => expect(within(settings).getByLabelText("Model")).toHaveTextContent("Stable Diffusion 1.5"));
+    expect(within(settings).queryByRole("combobox", { name: "Model" })).toBeNull();
+    expect(screen.queryByText(/Demo renderer/)).toBeNull();
+    expect(screen.queryByText(/Stable Diffusion XL/)).toBeNull();
   });
 
   it("explains a blocked prompt returned by the policy", async () => {
