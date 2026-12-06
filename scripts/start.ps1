@@ -239,10 +239,16 @@ New-Item -ItemType Directory -Force $logDir, (Split-Path $runFile) | Out-Null
 $apiProc = Start-Process -FilePath $py -WorkingDirectory $backend -NoNewWindow -PassThru `
     -ArgumentList "-m", "uvicorn", "image_creator.main:app", "--host", "127.0.0.1", "--port", "$Port" `
     -RedirectStandardOutput (Join-Path $logDir "launcher-api.out.log") -RedirectStandardError (Join-Path $logDir "launcher-api.log")
-$workerProc = Start-Process -FilePath $py -WorkingDirectory $backend -NoNewWindow -PassThru `
-    -ArgumentList "-m", "image_creator.worker" `
-    -RedirectStandardOutput (Join-Path $logDir "launcher-worker.out.log") -RedirectStandardError (Join-Path $logDir "launcher-worker.log")
-@{ api = $apiProc.Id; worker = $workerProc.Id } | ConvertTo-Json | Set-Content $runFile -Encoding ascii
+function Start-Worker {
+    $log = Join-Path $logDir "launcher-worker.log"
+    if (Test-Path $log) { Copy-Item $log (Join-Path $logDir "launcher-worker.previous.log") -Force }  # keep the crash log
+    $proc = Start-Process -FilePath $py -WorkingDirectory $backend -NoNewWindow -PassThru `
+        -ArgumentList "-m", "image_creator.worker" `
+        -RedirectStandardOutput (Join-Path $logDir "launcher-worker.out.log") -RedirectStandardError $log
+    @{ api = $apiProc.Id; worker = $proc.Id } | ConvertTo-Json | Set-Content $runFile -Encoding ascii
+    return $proc
+}
+$workerProc = Start-Worker
 
 try {
     $url = "http://127.0.0.1:$Port"
@@ -265,9 +271,23 @@ try {
     # removes it from the address bar immediately.
     if (-not $NoBrowser) { Start-Process "$url/#key=$key" }
 
-    while (-not $apiProc.HasExited -and -not $workerProc.HasExited) { Start-Sleep -Seconds 1 }
-    if ($apiProc.HasExited) { Write-Warn "The server stopped unexpectedly. See data\logs\launcher-api.log." }
-    if ($workerProc.HasExited) { Write-Warn "The worker stopped unexpectedly. See data\logs\launcher-worker.log." }
+    # A worker crash (for example the computer running out of memory while loading a model) restarts only the
+    # worker: the job it was running is marked failed, and the app stays up. Repeated crashes stop everything.
+    $restarts = @()
+    while (-not $apiProc.HasExited) {
+        Start-Sleep -Seconds 1
+        if (-not $workerProc.HasExited) { continue }
+        $restarts = @($restarts | Where-Object { $_ -gt (Get-Date).AddMinutes(-10) })
+        if ($restarts.Count -ge 3) {
+            Write-Warn "The worker keeps stopping. See data\logs\launcher-worker.previous.log."
+            Write-Warn "If it ran out of memory, close other heavy programs and start Image Creator again."
+            exit 1
+        }
+        Write-Warn "The worker stopped unexpectedly (log: data\logs\launcher-worker.previous.log). Restarting it..."
+        $restarts += Get-Date
+        $workerProc = Start-Worker
+    }
+    Write-Warn "The server stopped unexpectedly. See data\logs\launcher-api.log."
     exit 1
 } finally {
     foreach ($p in @($workerProc, $apiProc)) {

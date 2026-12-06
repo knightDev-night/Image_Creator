@@ -160,3 +160,10 @@ class DiffusersImageGenerator(ImageGenerator):
                 "insufficient_memory",
                 "The GPU ran out of memory. Lower the resolution or number of images, or close other GPU apps.",
             ) from e
+        except MemoryError as e:
+            self.unload()
+            raise ProviderError(
+                "insufficient_memory",
+                "The computer ran out of memory (RAM) while loading the model. Close other memory-heavy programs "
+                "and try again.",
+            ) from e

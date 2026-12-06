@@ -79,6 +79,12 @@ class DiffusersLoraTrainer(LoraTrainer):
                 "insufficient_memory",
                 "GPU out of memory during training. Lower resolution/rank/batch size or close other GPU apps.",
             ) from e
+        except MemoryError as e:
+            raise ProviderError(
+                "insufficient_memory",
+                "The computer ran out of memory (RAM) during training. Close other memory-heavy programs "
+                "and try again.",
+            ) from e
         finally:
             gc.collect()
             torch.cuda.empty_cache()
