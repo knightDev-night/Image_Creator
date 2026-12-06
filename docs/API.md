@@ -60,7 +60,7 @@ Failed jobs carry `error_code` and `error`, for example `insufficient_memory`, `
 | POST | `/datasets` | create a training dataset (with the confirmations `policy.json` requires) |
 | GET | `/datasets` | list datasets |
 | GET/DELETE | `/datasets/{id}` | get / delete a training project: deleting also removes its training runs, checkpoints, logs and the adapters trained from it (images already generated are kept) |
-| POST | `/datasets/{id}/images` | multipart upload of images (+ `.txt` captions) |
+| POST | `/datasets/{id}/images` | multipart upload of images (+ `.txt` captions), or `.zip` datasets; returns an import `summary` (see below) |
 | GET | `/datasets/{id}/images` | list dataset images |
 | PATCH/DELETE | `/datasets/{id}/images/{image_id}` | edit caption / remove image |
 | GET | `/datasets/{id}/images/{image_id}/file` | dataset image |
@@ -151,3 +151,26 @@ LoRA defaults: rank 8, alpha = rank, lr 1e-4, 800 steps, batch 1, fp16, gradient
 - **Local scripts and agents:** any tool that can make HTTP requests works the same way: read `IMAGE_CREATOR_URL` and `IMAGE_CREATOR_API_KEY` from the environment, `POST /images`, then poll `/jobs/{id}`. See `examples/generate.py`.
 - **Assistant "actions" and function calling:** import `docs/openapi.json` (or the live `/api/v1/openapi.json`) as the tool schema and configure Bearer auth with your Image_Creator key. Cloud-hosted assistants cannot reach `127.0.0.1`. You would have to expose the server deliberately through a tunnel or reverse proxy with TLS, which puts your GPU on the network; restrict access and keep `REQUIRE_AUTH=true` if you do.
 - **Credentials:** an assistant's own provider key (OpenAI or Anthropic) is separate from the Image_Creator key and is never sent to this API.
+
+## Importing a dataset from a ZIP
+
+Send a `.zip` as one of the `files` of `POST /datasets/{id}/images`:
+
+```bash
+curl -s -X POST "$IMAGE_CREATOR_URL/api/v1/datasets/$DS/images" -H "$AUTH" -F "files=@dataset.zip"
+```
+
+Supported layouts, which can be mixed and nested in one top folder:
+
+| Layout | Example |
+|---|---|
+| Captions next to the images | `image_001.jpg` + `image_001.txt` |
+| Separate folders | `images/image_001.jpg` + `captions/image_001.txt` |
+| Metadata file | `images/...` + `metadata.jsonl`, one `{"file_name": "images/image_001.jpg", "text": "..."}` per line (paths relative to the metadata file; `file`, `image` or `path` and `caption`, `description` or `prompt` also work) |
+
+**How descriptions are matched:** `metadata.jsonl` first, then a `.txt` with the same path and name, then one in a parallel captions folder, then the only `.txt` of that name in the archive. An image with several equally likely `.txt` files gets no caption and is listed in `summary.ambiguous_captions`.
+
+**What gets reported:** each image is checked like a normal upload. Images already in the project, or repeated in the archive, are skipped and listed in `summary.duplicates`; their existing captions are kept. Damaged, unsupported, encrypted and nested-ZIP files are listed in `rejected`, and so is any entry with an unsafe path (absolute, or containing `..`). macOS `__MACOSX` and `.DS_Store` entries are ignored.
+
+**Safety:** nothing is extracted to disk. Each entry is read into memory up to the per-image limit, even if the archive misstates its sizes. Limits are set in `.env`: `IMAGE_CREATOR_MAX_ZIP_MB` (archive size, default 1024), `IMAGE_CREATOR_MAX_ZIP_EXTRACT_MB` (total unpacked size, default 4096) and `IMAGE_CREATOR_MAX_ZIP_FILES` (default 10000). An archive whose images would leave less than `MIN_FREE_DISK_GB` free is refused. Importing never starts training.
+

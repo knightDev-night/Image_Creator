@@ -346,6 +346,26 @@ a {
   align-items: flex-start;
   gap: 1rem;
 }
+.upload-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.75rem;
+}
+.import-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin: 0.25rem 0 0.5rem;
+}
+.import-stats dd {
+  margin: 0;
+  font-weight: 600;
+}
+.zip-help {
+  max-width: 46rem;
+  text-align: left;
+}
 .head-actions {
   display: flex;
   gap: 0.5rem;

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import zipfile
 from pathlib import Path
 from typing import Annotated
 
@@ -22,6 +23,7 @@ from ..schemas import (
     DatasetOut,
     DatasetValidation,
     ErrorResponse,
+    ImportSummary,
     Page,
     RejectedUpload,
     UploadResult,
@@ -29,15 +31,31 @@ from ..schemas import (
 from ..services.datasets import (
     ALLOWED_EXT,
     CAPTION_EXT,
+    MB,
+    MEMBER_ERRORS,
+    ZIP_EXT,
+    CaptionMatch,
+    DuplicateImage,
     UploadRejected,
     dataset_image_out,
     dataset_out,
     delete_dataset_files,
+    display_name,
+    existing_hashes,
+    plan_zip_import,
+    read_member,
     validate_and_store_image,
     validate_dataset,
 )
 from ..services.jobs import TERMINAL
-from ..storage import adapter_path, checkpoint_path, dataset_image_path, run_log_path, sanitize_filename
+from ..storage import (
+    adapter_path,
+    checkpoint_path,
+    dataset_image_path,
+    disk_free_gb,
+    run_log_path,
+    sanitize_filename,
+)
 from .deps import AuthDep, PageDep, SessionDep
 
 router = APIRouter(prefix="/datasets", tags=["datasets"], dependencies=[AuthDep])
@@ -121,23 +139,29 @@ def delete_dataset(dataset_id: str, session: SessionDep) -> Response:
     "/{dataset_id}/images",
     response_model=UploadResult,
     status_code=201,
-    summary="Upload images (PNG/JPEG/WEBP) and optional captions",
+    summary="Upload images (PNG/JPEG/WEBP), captions, or ZIP archives of them",
     description=(
         "Multipart upload. Send one or more `files`. Captions can be supplied as `.txt` files with the same "
         "base name as the image (e.g. `cat01.png` + `cat01.txt`) and/or as a `captions` form field holding a "
-        "JSON object mapping image file name to caption. Images are decoded, size-checked and re-encoded "
-        "(metadata stripped). Invalid files are reported in `rejected`; valid files are still stored."
+        "JSON object mapping image file name to caption.\n\n"
+        "A `.zip` file is imported as a whole dataset. Its images are paired with descriptions from a "
+        "`metadata.jsonl` (one `{\"file_name\": \"images/a.jpg\", \"text\": \"...\"}` per line), a `.txt` next to "
+        "the image, a `.txt` of the same name in a parallel `captions/` folder, or the only `.txt` of that name. "
+        "Nothing is extracted to disk.\n\n"
+        "Images are decoded, size-checked and re-encoded (metadata stripped). Images already in the dataset are "
+        "skipped as duplicates. Invalid files are reported in `rejected`; valid files are still stored. "
+        "`summary` counts what happened."
     ),
 )
 async def upload_images(
     dataset_id: str,
     session: SessionDep,
-    files: Annotated[list[UploadFile], File(description="Image and caption files")],
+    files: Annotated[list[UploadFile], File(description="Image, caption and ZIP files")],
     captions: Annotated[str | None, Form(description='JSON: {"image.png": "caption"}')] = None,
 ) -> UploadResult:
     ds = _get(session, dataset_id)
     s = get_settings()
-    cap = s.max_upload_mb * 1024 * 1024
+    cap = s.max_upload_mb * MB
     caption_map: dict[str, str] = {}
     if captions:
         try:
@@ -148,11 +172,39 @@ async def upload_images(
         except ValueError as e:
             raise APIError(422, "invalid_captions", "captions must be a JSON object of file name -> caption.") from e
 
-    images: list[tuple[str, bytes]] = []
+    seen = existing_hashes(ds)
+    accepted: list[DatasetImageOut] = []
     rejected: list[RejectedUpload] = []
+    missing: list[str] = []
+    ambiguous: list[str] = []
+    duplicates: list[str] = []
+    matched = 0
+
+    def store(name: str, data: bytes, match: CaptionMatch, archive: str = "") -> None:
+        nonlocal matched
+        try:
+            img = validate_and_store_image(session, ds, name, data, match.caption, seen=seen)
+        except DuplicateImage:
+            duplicates.append(display_name(name))
+            return
+        except UploadRejected as e:
+            rejected.append(RejectedUpload(file_name=f"{archive}{display_name(name)}", reason=str(e)))
+            return
+        session.flush()
+        accepted.append(dataset_image_out(img))
+        if img.caption:
+            matched += 1
+        else:
+            (ambiguous if match.status == "ambiguous" else missing).append(img.original_name)
+
+    images: list[tuple[str, bytes]] = []
+    archives: list[UploadFile] = []
     for f in files:
         name = Path(f.filename or "upload").name
         ext = Path(name).suffix.lower()
+        if ext in ZIP_EXT:
+            archives.append(f)
+            continue
         data = await _read_capped(f, cap)
         if data is None:
             rejected.append(RejectedUpload(file_name=sanitize_filename(name), reason=f"Exceeds {s.max_upload_mb} MB."))
@@ -162,18 +214,48 @@ async def upload_images(
             images.append((name, data))
         else:
             rejected.append(RejectedUpload(file_name=sanitize_filename(name), reason="Unsupported file type."))
-
-    accepted: list[DatasetImageOut] = []
     for name, data in images:
         caption = caption_map.get(name) or caption_map.get(Path(name).stem) or ""
+        store(name, data, CaptionMatch(caption, "matched" if caption else "missing"))
+
+    for f in archives:
+        label = sanitize_filename(f.filename or "upload.zip")
+        size = f.size if f.size is not None else 0
+        if size > s.max_zip_mb * MB:
+            rejected.append(RejectedUpload(file_name=label, reason=f"Archive exceeds {s.max_zip_mb} MB."))
+            continue
+        # The upload is already spooled to a temporary file by the server; the archive is read from it in
+        # place, and that file is removed when the request ends.
         try:
-            img = validate_and_store_image(session, ds, name, data, caption)
-            session.flush()
-            accepted.append(dataset_image_out(img))
+            with zipfile.ZipFile(f.file) as zf:
+                plan = plan_zip_import(zf, label)
+                rejected.extend(plan.rejected)
+                free = disk_free_gb()
+                if free - plan.image_bytes / 1024**3 < s.min_free_disk_gb:
+                    rejected.append(RejectedUpload(file_name=label, reason=(
+                        f"Not enough free disk space: needs ~{plan.image_bytes / MB:.0f} MB plus a "
+                        f"{s.min_free_disk_gb} GB reserve; {free:.1f} GB free.")))
+                    continue
+                for rel, info in plan.images:
+                    try:
+                        data = read_member(zf, info, cap)
+                    except MEMBER_ERRORS:
+                        rejected.append(RejectedUpload(file_name=f"{label}/{display_name(rel)}",
+                                                       reason="Damaged in the archive; could not be read."))
+                        continue
+                    if data is None:
+                        rejected.append(RejectedUpload(file_name=f"{label}/{display_name(rel)}",
+                                                       reason=f"Exceeds {s.max_upload_mb} MB."))
+                        continue
+                    store(rel, data, plan.captions[rel], archive=f"{label}/")
         except UploadRejected as e:
-            rejected.append(RejectedUpload(file_name=sanitize_filename(name), reason=str(e)))
+            rejected.append(RejectedUpload(file_name=label, reason=str(e)))
+        except zipfile.BadZipFile:
+            rejected.append(RejectedUpload(file_name=label, reason="Not a valid ZIP archive."))
     session.commit()
-    return UploadResult(accepted=accepted, rejected=rejected)
+    summary = ImportSummary(images_imported=len(accepted), captions_matched=matched, missing_captions=missing,
+                            ambiguous_captions=ambiguous, duplicates=duplicates, invalid=len(rejected))
+    return UploadResult(accepted=accepted, rejected=rejected, summary=summary)
 
 
 @router.get("/{dataset_id}/images", response_model=Page[DatasetImageOut], summary="List dataset images")

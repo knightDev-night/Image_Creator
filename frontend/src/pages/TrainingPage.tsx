@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { api, errorMessage, isTerminal } from "../api/client";
 import type {
+  ImportSummary,
   Dataset,
   DatasetImage,
   DatasetValidation,
@@ -299,6 +300,8 @@ function ProjectView({
   const [resolution, setResolution] = useState(512);
   const [upload, setUpload] = useState<UploadResult | null>(null);
   const [uploading, setUploading] = useState(false);
+  // Fraction of the upload sent; 1 means the server is now unpacking and matching descriptions.
+  const [sent, setSent] = useState(0);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [runsVersion, setRunsVersion] = useState(0);
@@ -333,12 +336,18 @@ function ProjectView({
   const doUpload = async (files: File[]) => {
     if (!files.length) return;
     setUploading(true);
+    setSent(0);
     setUpload(null);
     setError(null);
     try {
-      const res = await api.uploadDatasetFiles(dataset.id, files);
+      const res = await api.uploadDatasetFiles(dataset.id, files, undefined, setSent);
       setUpload(res);
-      announce(`${res.accepted.length} image(s) added, ${res.rejected.length} rejected.`);
+      const s = res.summary;
+      announce(
+        `${s.images_imported} image(s) imported, ${s.captions_matched} with a description` +
+          (s.duplicates.length ? `, ${s.duplicates.length} duplicate(s) skipped` : "") +
+          (s.invalid ? `, ${s.invalid} file(s) rejected.` : "."),
+      );
       await afterChange();
     } catch (err) {
       setError(errorMessage(err));
@@ -452,24 +461,42 @@ function ProjectView({
           onDrop={onDrop}
         >
           <p>
-            Drop PNG, JPEG or WEBP images here, with optional <code>.txt</code> caption files of the same name.
+            Drop PNG, JPEG or WEBP images here, with optional <code>.txt</code> caption files of the same name, or a
+            whole dataset as one <code>.zip</code>.
           </p>
           <input
             ref={fileInput}
             id="ds-files"
             type="file"
             multiple
-            accept="image/png,image/jpeg,image/webp,.txt"
+            accept="image/png,image/jpeg,image/webp,.txt,.zip,application/zip"
             className="sr-only"
-            aria-label="Images and caption files to upload"
+            aria-label="Images, caption files or a ZIP dataset to upload"
             tabIndex={-1} /* the "Choose files…" button opens it; avoid a second, invisible tab stop */
             onChange={(e) => void doUpload(Array.from(e.target.files ?? []))}
           />
           <Button variant="primary" busy={uploading} onClick={() => fileInput.current?.click()}>
             Choose files…
           </Button>
-          <p className="small muted">Min 256 px on the shortest side · max 20 MB per file · metadata is stripped.</p>
+          <p className="small muted">Min 256 px on the shortest side · max 20 MB per image · metadata is stripped.</p>
+          <details className="small muted zip-help">
+            <summary>ZIP layouts</summary>
+            <p>
+              Images with <code>.txt</code> files of the same name next to them; or <code>images/</code> and{" "}
+              <code>captions/</code> folders; or <code>images/</code> with a <code>metadata.jsonl</code> holding one{" "}
+              <code>{'{"file_name": "images/a.jpg", "text": "…"}'}</code> per line. Nothing starts training by itself.
+            </p>
+          </details>
         </div>
+        {uploading && (
+          <div className="upload-progress" role="status">
+            <ProgressBar value={sent} label="Upload progress" />
+            <span className="small muted">
+              {sent < 1 ? `Uploading… ${Math.round(sent * 100)}%` : "Unpacking and matching descriptions…"}
+            </span>
+          </div>
+        )}
+        {upload && !uploading && <ImportReport summary={upload.summary} />}
         {upload && upload.rejected.length > 0 && (
           <Notice kind="warn" title={`${upload.rejected.length} file(s) rejected`}>
             <ul className="small">
@@ -1052,5 +1079,58 @@ function AdaptersPanel() {
         </ul>
       )}
     </aside>
+  );
+}
+
+/** What the last upload did. Descriptions can be reviewed and edited on the images below before training. */
+function ImportReport({ summary: s }: { summary: ImportSummary }) {
+  const lists: [string, string[]][] = [
+    ["No description found", s.missing_captions],
+    ["Several possible caption files, none used", s.ambiguous_captions],
+    ["Already in this project, skipped", s.duplicates],
+  ];
+  const problems = s.missing_captions.length + s.ambiguous_captions.length + s.duplicates.length + s.invalid;
+  return (
+    <Notice kind={problems ? "warn" : "info"} title="Import summary">
+      <dl className="import-stats small">
+        <div>
+          <dt>Imported</dt>
+          <dd>{s.images_imported}</dd>
+        </div>
+        <div>
+          <dt>With description</dt>
+          <dd>{s.captions_matched}</dd>
+        </div>
+        <div>
+          <dt>Missing description</dt>
+          <dd>{s.missing_captions.length + s.ambiguous_captions.length}</dd>
+        </div>
+        <div>
+          <dt>Duplicates</dt>
+          <dd>{s.duplicates.length}</dd>
+        </div>
+        <div>
+          <dt>Invalid</dt>
+          <dd>{s.invalid}</dd>
+        </div>
+      </dl>
+      {lists.map(([title, names]) =>
+        names.length ? (
+          <details key={title} className="small">
+            <summary>
+              {title} ({names.length})
+            </summary>
+            <ul>
+              {names.map((n, i) => (
+                <li key={`${n}-${i}`}>{n}</li>
+              ))}
+            </ul>
+          </details>
+        ) : null,
+      )}
+      {s.images_imported > 0 && (
+        <p className="small">Review the images and their descriptions below, then start training when ready.</p>
+      )}
+    </Notice>
   );
 }

@@ -229,9 +229,21 @@ class RejectedUpload(BaseModel):
     reason: str
 
 
+class ImportSummary(BaseModel):
+    """What an upload (files or ZIP archives) did."""
+
+    images_imported: int
+    captions_matched: int
+    missing_captions: list[str] = Field(description="Imported images with no description found")
+    ambiguous_captions: list[str] = Field(description="Imported images with several possible caption files")
+    duplicates: list[str] = Field(description="Skipped: the same image is already in the dataset")
+    invalid: int = Field(description="Files rejected; see `rejected` for the reasons")
+
+
 class UploadResult(BaseModel):
     accepted: list[DatasetImageOut]
     rejected: list[RejectedUpload]
+    summary: ImportSummary
 
 
 class ValidationIssue(BaseModel):

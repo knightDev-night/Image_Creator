@@ -92,6 +92,35 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (type.includes("application/json") ? res.json() : res.blob()) as Promise<T>;
 }
 
+/**
+ * POST a form with upload progress (fetch cannot report it). `onProgress` gets 0..1 while the body is sent;
+ * the server's processing time after that is not measurable here. Same auth and errors as `request`.
+ */
+function sendForm<T>(path: string, form: FormData, onProgress: (fraction: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", BASE + path);
+    const key = apiKeyStore.get();
+    if (key) xhr.setRequestHeader("Authorization", `Bearer ${key}`);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.upload.onload = () => onProgress(1);
+    xhr.onerror = () => reject(new ApiError(0, "network_error", "Cannot reach the Image_Creator backend. Is it running?"));
+    xhr.onload = () => {
+      let body: unknown = null;
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        /* non-JSON */
+      }
+      if (xhr.status === 401) unauthorizedListeners.forEach((fn) => fn());
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(body as T);
+      const err = (body as ApiErrorBody | null)?.error;
+      reject(new ApiError(xhr.status, err?.code ?? `http_${xhr.status}`, err?.message ?? xhr.statusText, err?.details));
+    };
+    xhr.send(form);
+  });
+}
+
 const json = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 const qs = (params: Record<string, string | number | boolean | undefined | null>) => {
   const s = new URLSearchParams();
@@ -149,11 +178,20 @@ export const api = {
   deleteDataset: (id: string) => request<void>(`/datasets/${encodeURIComponent(id)}`, { method: "DELETE" }),
   listDatasetImages: (id: string, p: { limit?: number; offset?: number } = {}) =>
     request<Page<DatasetImage>>(`/datasets/${encodeURIComponent(id)}/images${qs(p)}`),
-  uploadDatasetFiles: (id: string, files: File[], captions?: Record<string, string>) => {
+  /** Images, .txt captions and .zip datasets. Pass `onProgress` to follow the upload (0..1). */
+  uploadDatasetFiles: (
+    id: string,
+    files: File[],
+    captions?: Record<string, string>,
+    onProgress?: (fraction: number) => void,
+  ) => {
     const form = new FormData();
     files.forEach((f) => form.append("files", f, f.name));
     if (captions && Object.keys(captions).length) form.append("captions", JSON.stringify(captions));
-    return request<UploadResult>(`/datasets/${encodeURIComponent(id)}/images`, { method: "POST", body: form });
+    const path = `/datasets/${encodeURIComponent(id)}/images`;
+    return onProgress
+      ? sendForm<UploadResult>(path, form, onProgress)
+      : request<UploadResult>(path, { method: "POST", body: form });
   },
   updateCaption: (datasetId: string, imageId: string, caption: string) =>
     request<DatasetImage>(`/datasets/${encodeURIComponent(datasetId)}/images/${encodeURIComponent(imageId)}`, {

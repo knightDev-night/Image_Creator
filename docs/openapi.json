@@ -898,8 +898,8 @@
         "tags": [
           "datasets"
         ],
-        "summary": "Upload images (PNG/JPEG/WEBP) and optional captions",
-        "description": "Multipart upload. Send one or more `files`. Captions can be supplied as `.txt` files with the same base name as the image (e.g. `cat01.png` + `cat01.txt`) and/or as a `captions` form field holding a JSON object mapping image file name to caption. Images are decoded, size-checked and re-encoded (metadata stripped). Invalid files are reported in `rejected`; valid files are still stored.",
+        "summary": "Upload images (PNG/JPEG/WEBP), captions, or ZIP archives of them",
+        "description": "Multipart upload. Send one or more `files`. Captions can be supplied as `.txt` files with the same base name as the image (e.g. `cat01.png` + `cat01.txt`) and/or as a `captions` form field holding a JSON object mapping image file name to caption.\n\nA `.zip` file is imported as a whole dataset. Its images are paired with descriptions from a `metadata.jsonl` (one `{\"file_name\": \"images/a.jpg\", \"text\": \"...\"}` per line), a `.txt` next to the image, a `.txt` of the same name in a parallel `captions/` folder, or the only `.txt` of that name. Nothing is extracted to disk.\n\nImages are decoded, size-checked and re-encoded (metadata stripped). Images already in the dataset are skipped as duplicates. Invalid files are reported in `rejected`; valid files are still stored. `summary` counts what happened.",
         "operationId": "upload_images_api_v1_datasets__dataset_id__images_post",
         "security": [
           {
@@ -2005,7 +2005,7 @@
             },
             "type": "array",
             "title": "Files",
-            "description": "Image and caption files"
+            "description": "Image, caption and ZIP files"
           },
           "captions": {
             "anyOf": [
@@ -2695,6 +2695,58 @@
           "file_url"
         ],
         "title": "ImageOut"
+      },
+      "ImportSummary": {
+        "properties": {
+          "images_imported": {
+            "type": "integer",
+            "title": "Images Imported"
+          },
+          "captions_matched": {
+            "type": "integer",
+            "title": "Captions Matched"
+          },
+          "missing_captions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Captions",
+            "description": "Imported images with no description found"
+          },
+          "ambiguous_captions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ambiguous Captions",
+            "description": "Imported images with several possible caption files"
+          },
+          "duplicates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Duplicates",
+            "description": "Skipped: the same image is already in the dataset"
+          },
+          "invalid": {
+            "type": "integer",
+            "title": "Invalid",
+            "description": "Files rejected; see `rejected` for the reasons"
+          }
+        },
+        "type": "object",
+        "required": [
+          "images_imported",
+          "captions_matched",
+          "missing_captions",
+          "ambiguous_captions",
+          "duplicates",
+          "invalid"
+        ],
+        "title": "ImportSummary",
+        "description": "What an upload (files or ZIP archives) did."
       },
       "JobOut": {
         "properties": {
@@ -3470,12 +3522,16 @@
             },
             "type": "array",
             "title": "Rejected"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ImportSummary"
           }
         },
         "type": "object",
         "required": [
           "accepted",
-          "rejected"
+          "rejected",
+          "summary"
         ],
         "title": "UploadResult"
       },

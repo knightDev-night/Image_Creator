@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     max_images_per_request: int = 8
     max_generation_side: int = 2048
     min_free_disk_gb: float = 5.0
+    # ZIP dataset imports: archive size, total unpacked size, number of files.
+    max_zip_mb: int = 1024
+    max_zip_extract_mb: int = 4096
+    max_zip_files: int = 10000
 
     # --- Content rules ---
     # JSON file with every rule the app enforces (prompt rules, training attestations, safety checker, labels).

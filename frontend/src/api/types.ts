@@ -150,9 +150,19 @@ export interface DatasetImage {
   file_url: string;
 }
 
+export interface ImportSummary {
+  images_imported: number;
+  captions_matched: number;
+  missing_captions: string[];
+  ambiguous_captions: string[];
+  duplicates: string[];
+  invalid: number;
+}
+
 export interface UploadResult {
   accepted: DatasetImage[];
   rejected: { file_name: string; reason: string }[];
+  summary: ImportSummary;
 }
 
 export interface ValidationIssue {

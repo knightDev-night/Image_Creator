@@ -232,3 +232,53 @@ describe("Generation history", () => {
     expect(screen.queryByRole("button", { name: "Clear history" })).toBeNull();
   });
 });
+
+describe("Dataset import summary", () => {
+  beforeEach(() => localStorage.setItem("image_creator.api_key", "ic_test"));
+
+  it("uploads a ZIP and shows what was imported, missing and skipped", async () => {
+    const user = userEvent.setup();
+    const ds = { id: "ds_1", name: "Zip set", description: null, trigger_word: "zst", rights_confirmed: true,
+      contains_real_person: false, consent_confirmed: false, image_count: 0, captioned_count: 0, total_bytes: 0,
+      created_at: "2026-12-06T10:00:00Z" };
+    const summary = { images_imported: 3, captions_matched: 2, missing_captions: ["images/c.png"],
+      ambiguous_captions: [], duplicates: ["images/a_copy.png"], invalid: 1 };
+    // jsdom has no real network: answer the progress-reporting upload with a stub XMLHttpRequest.
+    const sent: FormData[] = [];
+    class FakeXhr {
+      status = 201;
+      statusText = "Created";
+      responseText = JSON.stringify({ accepted: [], rejected: [{ file_name: "x.zip/notes.pdf", reason: "Unsupported file type." }], summary });
+      upload: { onprogress?: (e: ProgressEvent) => void; onload?: () => void } = {};
+      onload?: () => void;
+      onerror?: () => void;
+      open() {}
+      setRequestHeader() {}
+      send(body: FormData) {
+        sent.push(body);
+        this.upload.onprogress?.({ lengthComputable: true, loaded: 5, total: 10 } as ProgressEvent);
+        this.upload.onload?.();
+        setTimeout(() => this.onload?.(), 0);
+      }
+    }
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    fakeApi({
+      ...base,
+      "GET /datasets": () => ({ items: [ds], total: 1, limit: 50, offset: 0 }),
+      "GET /datasets/ds_1": () => ds,
+      "GET /datasets/ds_1/images": () => emptyPage,
+      "GET /datasets/ds_1/validation": () => ({ ok: false, image_count: 0, captioned_count: 0, issues: [] }),
+      "GET /training-runs": () => emptyPage,
+    });
+    renderAt("/train");
+    const input = await screen.findByLabelText(/ZIP dataset to upload/i);
+    await user.upload(input, new File([new Uint8Array([80, 75, 3, 4])], "set.zip", { type: "application/zip" }));
+
+    const report = (await screen.findByText("Import summary")).closest(".notice") as HTMLElement;
+    expect(sent[0]?.getAll("files").map((f) => (f as File).name)).toEqual(["set.zip"]);
+    expect(within(report).getByText("Imported").nextSibling).toHaveTextContent("3");
+    expect(within(report).getByText("Duplicates").nextSibling).toHaveTextContent("1");
+    expect(within(report).getByText("No description found (1)")).toBeInTheDocument();
+    expect(screen.getByText("x.zip/notes.pdf")).toBeInTheDocument();
+  });
+});

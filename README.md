@@ -10,7 +10,7 @@ assistants                                                         └─► dat
 ```
 
 - **Creating Image**: prompt composer, negative prompt, model and LoRA picker, aspect presets, image count, seed (fixed or random), advanced sampler settings, live progress, cancel, and a persistent gallery with metadata, download, delete and "reuse settings".
-- **Training Model**: training projects, image and caption upload, dataset validation, LoRA settings with safe defaults, start/cancel, live progress and logs, checkpoints, and adapter activation.
+- **Training Model**: training projects, image and caption upload (single files or a whole dataset as one ZIP), dataset validation, LoRA settings with safe defaults, start/cancel, live progress and logs, checkpoints, and adapter activation.
 - **REST API**: versioned, authenticated, documented with OpenAPI. Long work always runs as a job (HTTP 202 + polling).
 
 ---
@@ -230,6 +230,7 @@ All settings are environment variables with the `IMAGE_CREATOR_` prefix, read fr
 | `MAX_UPLOAD_MB` | `20` | per-file upload limit |
 | `MIN_FREE_DISK_GB` | `5` | training is refused below this |
 | `POLICY_FILE` | `policy.json` | the content rules file (see above) |
+| `MAX_ZIP_MB` / `MAX_ZIP_EXTRACT_MB` / `MAX_ZIP_FILES` | `1024` / `4096` / `10000` | limits for ZIP dataset imports |
 
 ## Reliability notes
 

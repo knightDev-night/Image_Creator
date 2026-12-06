@@ -72,7 +72,7 @@ def create_app() -> FastAPI:
     )
 
     # Whole-request cap for uploads (per-file caps are enforced again while reading).
-    max_body = settings.max_upload_mb * 1024 * 1024 * 50
+    max_body = max(settings.max_upload_mb * 50, settings.max_zip_mb + 10) * 1024 * 1024
 
     @app.middleware("http")
     async def guard(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
