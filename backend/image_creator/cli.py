@@ -104,6 +104,10 @@ def _models(args: argparse.Namespace) -> int:
     free = disk_free_gb()
     vram = hw.best_vram_gb
     print(f"Model:      {spec.name}  ({spec.hf_repo}, variant={spec.hf_variant})")
+    if spec.license:
+        print(f"License:    {spec.license}  (see docs/MODELS.md)")
+    if spec.vae_repo:
+        print(f"VAE:        {spec.vae_repo[0]}")
     print(f"Download:   ~{spec.download_gb} GB  ->  {target}")
     print(f"Disk free:  {free:.1f} GB")
     print(f"GPU VRAM:   {vram:g} GB (inference needs ~{spec.min_vram_inference_gb} GB, "
@@ -120,15 +124,13 @@ def _models(args: argparse.Namespace) -> int:
             print("Aborted.")
             return 1
     try:
-        from huggingface_hub import snapshot_download
+        import huggingface_hub  # noqa: F401
     except ImportError:
         print("huggingface_hub is not installed. Run: pip install -e \".[ml]\"", file=sys.stderr)
         return 4
-    # README.md (model card) and LICENSE* are kept next to the weights so the license travels with them.
-    patterns = ["*.json", "*.txt", "tokenizer/*", "scheduler/*", "README.md", "LICENSE*", "*.md"]
-    patterns += [f"*/*.{spec.hf_variant}.safetensors"] if spec.hf_variant else ["*/*.safetensors"]
-    # Base weights go to data/models/base/<id>; training never writes here.
-    snapshot_download(repo_id=spec.hf_repo, local_dir=str(target), allow_patterns=patterns)
+    from .model_install import install
+
+    install(spec)
     print(f"Done. Installed={is_installed(spec.id)}. Set IMAGE_CREATOR_RUNTIME=diffusers and restart the worker.")
     return 0
 

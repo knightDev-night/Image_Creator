@@ -27,6 +27,15 @@ class ModelSpec:
     min_vram_training_gb: float
     supports_training: bool
     notes: str
+    license: str = ""
+    # Pinned Hugging Face revision (commit sha) so every download gets the same files.
+    hf_revision: str | None = None
+    # Files to fetch from hf_repo; None = the standard diffusers layout (see cli.download_patterns).
+    hf_allow: tuple[str, ...] | None = None
+    # (repo, revision) of a separate VAE that replaces the repo's own vae/ folder.
+    vae_repo: tuple[str, str] | None = None
+    # (repo, revision) to take the standard SD safety checker from, for repos that ship without one.
+    safety_checker_from: tuple[str, str] | None = None
 
 
 MODELS: dict[str, ModelSpec] = {
@@ -56,6 +65,27 @@ MODELS: dict[str, ModelSpec] = {
         min_vram_training_gb=6.0,
         supports_training=True,
         notes="Best fit for 6-8 GB GPUs. Check the model license on Hugging Face before downloading.",
+        license="CreativeML OpenRAIL-M",
+    ),
+    "rv51": ModelSpec(
+        id="rv51",
+        name="Realistic Vision V5.1 (photorealistic)",
+        family="sd15",  # an SD 1.5 fine-tune: same architecture, memory needs and LoRA trainer
+        hf_repo="SG161222/Realistic_Vision_V5.1_noVAE",
+        hf_variant=None,  # the diffusers folders are full precision; they load as fp16 on the GPU
+        default_size=512,
+        download_gb=4.3,
+        min_vram_inference_gb=4.0,
+        min_vram_training_gb=6.0,
+        supports_training=True,
+        notes="Community SD 1.5 fine-tune for photorealistic images, with Stability's sd-vae-ft-mse VAE as its "
+        "author recommends. Author's tips: DPM++ 2M sampler, guidance 3.5-7, and a negative prompt such as "
+        "'cartoon, cgi, 3d, render, deformed, blurry, bad anatomy'.",
+        license="CreativeML OpenRAIL-M (model); MIT (VAE)",
+        hf_revision="1e9f017a7b1eaefb63a1900ea6c5953d2739fd21",
+        hf_allow=("model_index.json", "README.md", "scheduler/*", "text_encoder/*", "tokenizer/*", "unet/*"),
+        vae_repo=("stabilityai/sd-vae-ft-mse", "31f26fdeee1355a5c34592e401dd41e45d25a493"),
+        safety_checker_from=("stable-diffusion-v1-5/stable-diffusion-v1-5", "451f4fe16113bff5a5d2269ed5ad43b0592e9a14"),
     ),
     "sdxl": ModelSpec(
         id="sdxl",
@@ -70,6 +100,7 @@ MODELS: dict[str, ModelSpec] = {
         min_vram_training_gb=12.0,
         supports_training=False,  # trainer currently implements SD1.5-family only
         notes="Inference uses CPU offload below 10 GB VRAM. LoRA training not supported by the built-in trainer.",
+        license="CreativeML Open RAIL++-M",
     ),
 }
 
@@ -84,7 +115,11 @@ def is_installed(model_id: str) -> bool:
         return False
     if spec.family == "demo":
         return True
-    return (model_dir(model_id) / "model_index.json").is_file()
+    root = model_dir(model_id)
+    # Hugging Face writes each file under a temporary name and renames it when complete, so finished weight
+    # files mean the download finished; model_index.json alone appears first and proves nothing.
+    parts = ["unet", "vae"] + (["safety_checker"] if spec.safety_checker_from else [])
+    return (root / "model_index.json").is_file() and all(any((root / p).glob("*.safetensors")) for p in parts)
 
 
 def readiness(

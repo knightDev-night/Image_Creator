@@ -65,6 +65,29 @@ avoids third-party photographs in *this* dataset, but it does **not** make the r
 The smoke-test dataset is named and described as **SYNTHETIC**, and the adapter it produces is named
 **PIPELINE TEST ONLY** (100 steps, not a usable model).
 
+## rv51: Realistic Vision V5.1 (photorealistic)
+
+| | |
+|---|---|
+| Source | [`SG161222/Realistic_Vision_V5.1_noVAE`](https://huggingface.co/SG161222/Realistic_Vision_V5.1_noVAE), diffusers folders only, pinned to revision `1e9f017a` |
+| Author | SG161222, an individual community creator (not Stability AI or Runway) |
+| What it is | A fine-tune of Stable Diffusion 1.5 for photorealistic images. Same architecture as `sd15`, so the same memory needs, and the built-in LoRA trainer works with it |
+| License | [CreativeML OpenRAIL-M](https://huggingface.co/spaces/CompVis/stable-diffusion-license), the same use restrictions as `sd15` |
+| VAE | [`stabilityai/sd-vae-ft-mse`](https://huggingface.co/stabilityai/sd-vae-ft-mse), MIT license, pinned to `31f26fde`. The model is published without a VAE ("noVAE"), and its card recommends this one (the card links the `-original` checkpoint; this is the diffusers copy of the same weights). It is installed as the model's `vae/` folder, so generation and LoRA training both use it |
+| Safety checker | The repository ships **without** a safety checker. The installer adds the standard SD 1.5 safety checker (copied from `sd15` when that is installed, otherwise downloaded from the SD 1.5 repo, pinned), so the same `safety_filtered` protection applies |
+| Size on disk | ~4.3 GB (full-precision UNet and text encoder; loaded as fp16 on the GPU) |
+
+**Limitations.** Everything listed for `sd15` applies: it is the same base model with more training on top. The
+author does not publish the fine-tuning data, so its sources, licensing and consent status are unknown. Being
+tuned for realism makes outputs easier to mistake for real photographs. Image_Creator's labels (the visible
+"AI-GENERATED" mark and the PNG metadata) and its policy against impersonating real people and producing realistic
+documents apply as for any model. Faces and hands are better than plain SD 1.5 but still go wrong; text in images
+is still unreliable.
+
+**Author's recommended settings** (from the model card): DPM++ 2M sampler, guidance 3.5-7, and a negative
+prompt against non-photographic looks, for example `cartoon, cgi, 3d, render, sketch, deformed, blurry, bad
+anatomy, extra fingers`.
+
 ## sdxl: Stable Diffusion XL base 1.0
 
 | | |

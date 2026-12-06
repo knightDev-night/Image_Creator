@@ -98,6 +98,7 @@ backend\.venv\Scripts\image-creator models list
 | Model | Download | Inference VRAM (est.) | LoRA training VRAM (est.) | Built-in trainer |
 |---|---|---|---|---|
 | `sd15`: Stable Diffusion 1.5 (fp16) | ~2.6 GB | ~4 GB | ~6 GB (512 px, batch 1, grad. checkpointing) | yes |
+| `rv51`: Realistic Vision V5.1, photorealistic SD 1.5 fine-tune (+ recommended VAE) | ~4.3 GB | ~4 GB | ~6 GB (same as SD 1.5) | yes |
 | `sdxl`: SDXL 1.0 base (fp16) | ~7 GB | ~6 GB with CPU offload (slow), 10 GB+ without | ~12 GB+ | no |
 
 These numbers are conservative estimates, not guarantees. The API refuses work whose estimate exceeds the VRAM the worker reports (`insufficient_memory`), and it reports real out-of-memory errors cleanly.
@@ -117,6 +118,8 @@ backend\.venv\Scripts\pip install -e "backend[ml]"
 
 ```powershell
 backend\.venv\Scripts\image-creator models download sd15
+# Optional, for photorealistic images (~4.3 GB): Realistic Vision V5.1 with its recommended VAE
+backend\.venv\Scripts\image-creator models download rv51
 ```
 
 The command prints the size, free disk space and VRAM fit, then asks for confirmation. Read the model's license on Hugging Face before you accept. Weights go to `data/models/base/<id>/`, and the app only ever opens that directory read-only. See [docs/MODELS.md](docs/MODELS.md) for a summary of each base model's license, limitations and training data, and [docs/SMOKE_TEST.md](docs/SMOKE_TEST.md) for the end-to-end test on real weights.
